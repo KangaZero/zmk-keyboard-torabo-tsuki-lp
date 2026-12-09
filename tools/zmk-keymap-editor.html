@@ -90,6 +90,7 @@
     select, input[type=text], input[type=number], textarea { background: var(--panel); border: 1px solid var(--border);
              border-radius: var(--radius-sm); padding: .3rem .5rem; max-inline-size: 100%; }
     input[type=file] { max-inline-size: 100%; }
+    select:empty { display: none; }   /* layout picker before a project is loaded */
     .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
     .row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
     .row > :not(button, input, select, textarea, label) { min-inline-size: 0; }
