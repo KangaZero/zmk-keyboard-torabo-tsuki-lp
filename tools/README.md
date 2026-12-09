@@ -26,6 +26,22 @@ open -a "Google Chrome" tools/zmk-keymap-editor.html
    ```
 5. Wait for the build and flash — see [`../FLASHING.md`](../FLASHING.md).
 
+## Push to keyboard without flashing
+
+**⚡ Push to keyboard** writes the layout live over USB (same channel as ZMK Studio), shows a reviewable
+diff first, then saves it on the keyboard. Close ZMK Studio first.
+
+Studio can only use behaviors already compiled into the firmware, so build-only behaviors get stand-ins:
+
+| Project | Pushed as | Lost until you flash a build |
+|---|---|---|
+| `&hrm MOD KEY` | `&mt MOD KEY` | balanced flavor + typing guard |
+| `&hrm MOD SPACE` | `&kp SPACE` | hold-Ctrl on Space |
+| tap-dance | its single-tap action | double-tap / tap→hold |
+| `&mmv`, `&msc` | skipped | mouse move/scroll keys |
+
+After flashing a real build, ZMK Studio → **Restore Stock Settings** clears the pushed stand-ins.
+
 ## Notes
 
 - The editor only covers `behaviors {}` + `keymap {}` (plus whatever you paste in the **Custom** tab).

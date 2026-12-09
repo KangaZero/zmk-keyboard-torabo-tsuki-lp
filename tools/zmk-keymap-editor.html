@@ -37,6 +37,18 @@
     .spacer { flex: 1; }
     .banner { background: var(--warn-bg); color: var(--warn-text); padding: .5rem .75rem; border-radius: 8px; }
     .banner:empty { display: none; }
+    .banner { white-space: pre-line; }
+
+    dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px;
+             padding: 1.25rem; width: min(960px, calc(100vw - 32px)); max-height: 85vh; }
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop { background: rgb(0 0 0 / .45); overflow: hidden; overscroll-behavior: contain; }
+    dialog h1 { font-size: 1.1rem; margin: 0 0 .5rem; }
+    .plan-wrap { max-height: 50vh; overflow: auto; margin: .5rem 0 1rem; }
+    .plan { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .plan th, .plan td { text-align: left; padding: .3rem .4rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .plan th { position: sticky; top: 0; background: var(--panel); }
+    .plan input { width: 100%; }
 
     #board { position: relative; margin: 0 auto; }
     .key { position: absolute; border: 1px solid var(--key-border); background: var(--key); border-radius: 7px; cursor: pointer;
@@ -72,9 +84,20 @@
     <label class="row"><span class="muted">Import</span><input id="file" type="file" accept=".json,application/json"></label>
     <select id="layout-select" title="Physical layout to display"></select>
     <span class="spacer"></span>
+    <button id="push" title="Write this layout to the keyboard over USB (no build; Studio-safe stand-ins)">⚡ Push to keyboard</button>
     <button id="save-project">Save project .json</button>
     <button id="export" class="primary">Export .keymap</button>
   </header>
+
+  <dialog id="push-dialog" aria-labelledby="push-title">
+    <h1 id="push-title">Push to keyboard</h1>
+    <div id="push-body"></div>
+    <form method="dialog" class="row">
+      <button value="cancel" autofocus>Cancel</button>
+      <span class="spacer"></span>
+      <button value="push" class="primary">Push &amp; save</button>
+    </form>
+  </dialog>
 
   <main id="app">
     <div id="drop" class="panel">
@@ -848,6 +871,224 @@ ${layerBlocks.join("\n\n")}
       }, `${l.name} (${l.keys.length} keys)`)));
     }
 
+    // ======================= Push to keyboard (ZMK Studio RPC) =======================
+    // Writes the layout live over USB, like ZMK Studio. Studio can only use behaviors already
+    // compiled into the firmware, so custom ones (&hrm, tap-dances) get the closest stand-in.
+    const CLIENT_URL = "https://cdn.jsdelivr.net/npm/@zmkfirmware/zmk-studio-ts-client@0.0.18/+esm";
+    const SERIAL_URL = "https://cdn.jsdelivr.net/npm/@zmkfirmware/zmk-studio-ts-client@0.0.18/transport/serial/+esm";
+    const UNLOCK_REQUIRED = 1;
+
+    /** @type {Record<string, string>} ZMK alias → canonical code (shifted symbols + long names). */
+    const CODE_ALIASES = {
+      EXCL: "LS(N1)", AT: "LS(N2)", HASH: "LS(N3)", DLLR: "LS(N4)", PRCNT: "LS(N5)", CARET: "LS(N6)", AMPS: "LS(N7)",
+      STAR: "LS(N8)", LPAR: "LS(N9)", RPAR: "LS(N0)", UNDER: "LS(MINUS)", PLUS: "LS(EQUAL)", LBRC: "LS(LBKT)",
+      RBRC: "LS(RBKT)", PIPE: "LS(BSLH)", COLON: "LS(SEMI)", DQT: "LS(SQT)", TILDE: "LS(GRAVE)", LT: "LS(COMMA)",
+      GT: "LS(DOT)", QMARK: "LS(FSLH)", ENTER: "RET", RETURN: "RET", ESCAPE: "ESC", BACKSPACE: "BSPC", SPC: "SPACE",
+      LEFT_SHIFT: "LSHFT", LSHIFT: "LSHFT", RIGHT_SHIFT: "RSHFT", RSHIFT: "RSHFT", LEFT_CONTROL: "LCTRL", LCTL: "LCTRL",
+      LANGUAGE_1: "LANG1", LANGUAGE_2: "LANG2",
+    };
+    const NAME_TO_KEYBOARD = new Map(Object.entries(HID_KEYBOARD).map(([id, name]) => [name, Number(id)]));
+    const NAME_TO_CONSUMER = new Map(Object.entries(HID_CONSUMER).map(([id, name]) => [name, Number(id)]));
+    const MOD_FN_TO_BIT = new Map(MOD_BITS.map(([bit, fn]) => [fn, bit]));
+
+    /** ZMK code ("A", "LS(N1)", "C_VOL_UP") → (mods << 24) | (page << 16) | id, as a non-negative uint32. */
+    function encodeHid(/** @type {string} */ code) {
+      let c = code.trim();
+      let mods = 0;
+      for (let guard = 0; guard < 8; guard++) {
+        const wrapped = /^([LR][CSAG])\((.+)\)$/.exec(c);
+        if (wrapped) { mods |= MOD_FN_TO_BIT.get(wrapped[1]) ?? 0; c = wrapped[2]; continue; }
+        const alias = CODE_ALIASES[c];
+        if (alias) { c = alias; continue; }
+        break;
+      }
+      let usage;
+      if (/^0x[0-9a-f]+$/i.test(c)) usage = Number.parseInt(c, 16) & 0xFFFFFF;
+      else if (NAME_TO_KEYBOARD.has(c)) usage = 0x07_0000 + /** @type {number} */ (NAME_TO_KEYBOARD.get(c));
+      else if (NAME_TO_CONSUMER.has(c)) usage = 0x0C_0000 + /** @type {number} */ (NAME_TO_CONSUMER.get(c));
+      else throw new Error(`unknown key code "${c}"`);
+      return mods * 0x100_0000 + usage;   // multiply, not <<, so RG (0x80) stays positive
+    }
+
+    /** @typedef {{ refToBehavior: Map<string, DumpBehavior>, layerIds: number[] }} DeviceInfo */
+
+    /** Binding string → raw Studio binding for this device. Throws with a human reason if impossible. */
+    function encodeBinding(/** @type {string} */ binding, /** @type {DeviceInfo} */ dev) {
+      const t = tokens(binding);
+      const ref = t[0];
+      const beh = dev.refToBehavior.get(ref);
+      if (!beh) throw new Error(`${ref} isn't in the current firmware (needs a build)`);
+      const raw = (/** @type {number} */ p1 = 0, /** @type {number} */ p2 = 0) => ({ behaviorId: beh.id, param1: p1, param2: p2 });
+      const need = (/** @type {number} */ n) => { if (t.length - 1 !== n) throw new Error(`${ref} expects ${n} parameter(s)`); };
+      const layer = (/** @type {string} */ s) => {
+        const id = dev.layerIds[Number(s)];
+        if (id === undefined) throw new Error(`layer ${s} doesn't exist on the keyboard`);
+        return id;
+      };
+      switch (ref) {
+        case "&kp": case "&sk": case "&kt": need(1); return raw(encodeHid(t[1]));
+        case "&mt": need(2); return raw(encodeHid(t[1]), encodeHid(t[2]));
+        case "&lt": need(2); return raw(layer(t[1]), encodeHid(t[2]));
+        case "&mo": case "&tog": case "&to": case "&sl": need(1); return raw(layer(t[1]));
+        case "&bt": {
+          const cmd = BT_CMDS.indexOf(t[1]);
+          if (cmd < 0) throw new Error(`unknown Bluetooth command ${t[1]}`);
+          return raw(cmd, cmd === 3 || cmd === 5 ? Number(t[2] ?? 0) : 0);
+        }
+        case "&out": {
+          const cmd = OUT_CMDS.indexOf(t[1]);
+          if (cmd < 0) throw new Error(`unknown output command ${t[1]}`);
+          return raw(cmd);
+        }
+        case "&mkp": {
+          const btn = Object.entries(MKP_BTNS).find(([, name]) => name === t[1]);
+          if (!btn) throw new Error(`unknown mouse button ${t[1]}`);
+          return raw(Number(btn[0]));
+        }
+        case "&mmv": case "&msc": throw new Error("Studio can't set mouse move/scroll direction (needs a build)");
+        default:
+          if (t.length > 1) throw new Error(`${ref} with parameters can't be set via Studio`);
+          return raw();
+      }
+    }
+
+    /** Closest Studio-settable stand-in for behaviors that only exist after a firmware build. */
+    function studioSafe(/** @type {string} */ binding, /** @type {Project} */ p) {
+      const t = tokens(binding);
+      if (t[0] === "&hrm") {
+        return t[2] === "SPACE"
+          ? { binding: "&kp SPACE", note: `&hrm ${t[1]} SPACE → plain Space (Mod-Tap on Space misfires while typing)` }
+          : { binding: `&mt ${t[1]} ${t[2]}`, note: "&hrm → built-in Mod-Tap (hold-preferred, no typing guard)" };
+      }
+      const td = p.tapDances.find((x) => `&${x.id}` === t[0]);
+      if (td) {
+        return { binding: td.slots.tap || td.slots.hold || "&none", note: `tap-dance "${td.name}" → its single-tap action only` };
+      }
+      return { binding, note: "" };
+    }
+
+    /** @typedef {{ layer: number, layerId: number, pos: number, current: string, proposed: string, note: string }} PlanRow */
+
+    /** Show the change plan in a modal; resolves to the (possibly edited) rows, or null if cancelled. */
+    function confirmPlan(/** @type {PlanRow[]} */ rows, /** @type {string[]} */ skipped) {
+      const dialog = /** @type {HTMLDialogElement} */ ($("push-dialog"));
+      /** @type {HTMLInputElement[]} */
+      const inputs = [];
+      const table = h("table", { class: "plan" },
+        h("thead", {}, h("tr", {}, h("th", {}, "Layer"), h("th", {}, "Key"), h("th", {}, "On keyboard now"),
+          h("th", {}, "Will set (editable)"), h("th", {}, "Note"))),
+        h("tbody", {}, ...rows.map((r) => {
+          const input = /** @type {HTMLInputElement} */ (h("input", { type: "text", class: "mono", value: r.proposed,
+            "aria-label": `New binding for layer ${r.layer} key ${r.pos}` }));
+          inputs.push(input);
+          return h("tr", {}, h("td", {}, `${r.layer}: ${layerName(r.layer)}`), h("td", {}, `#${r.pos}`),
+            h("td", { class: "mono" }, r.current), h("td", {}, input), h("td", { class: "muted" }, r.note));
+        })));
+      $("push-body").replaceChildren(
+        h("p", {}, `${rows.length} key(s) differ from the keyboard. Review, edit if needed, then push. Changes are saved on the keyboard.`),
+        h("div", { class: "plan-wrap" }, table),
+        skipped.length
+          ? h("details", {}, h("summary", {}, `${skipped.length} binding(s) can't be set without a firmware build — skipped`),
+            h("ul", { class: "mono" }, ...skipped.map((s) => h("li", {}, s))))
+          : null,
+      );
+      dialog.returnValue = "";
+      dialog.showModal();
+      return new Promise((resolve) => {
+        dialog.addEventListener("close", () => {
+          const ok = dialog.returnValue === "push";
+          dialog.returnValue = "";
+          resolve(ok ? rows.map((r, i) => ({ ...r, proposed: inputs[i].value.trim() })) : null);
+        }, { once: true });
+      });
+    }
+
+    async function pushToKeyboard() {
+      if (!project) { flash("Import a project first."); return; }
+      if (!("serial" in navigator)) { flash("Web Serial unsupported — use Chrome or Edge."); return; }
+      const p = project;
+      const [client, serial] = await Promise.all([import(CLIENT_URL), import(SERIAL_URL)]);
+      flash("Pick the keyboard's serial port (close ZMK Studio first)…");
+      const transport = await serial.connect();
+      try {
+        const conn = client.create_rpc_connection(transport);
+        /** @param {Record<string, unknown>} req */
+        const rpc = async (req) => {
+          for (;;) {
+            try { return await client.call_rpc(conn, req); } catch (e) {
+              if (!(e instanceof client.MetaError) || e.condition !== UNLOCK_REQUIRED) throw e;
+              flash("Keyboard locked → press your &studio_unlock key. Retrying…");
+              await new Promise((r) => setTimeout(r, 1500));
+            }
+          }
+        };
+
+        flash("Reading keyboard…");
+        const keymap = /** @type {{ layers: { id: number, bindings: DumpBinding[] }[] }} */ ((await rpc({ keymap: { getKeymap: true } })).keymap?.getKeymap);
+        const ids = /** @type {number[]} */ ((await rpc({ behaviors: { listAllBehaviors: true } })).behaviors?.listAllBehaviors?.behaviors ?? []);
+        /** @type {Map<number, DumpBehavior>} */
+        const behaviorsById = new Map();
+        for (const behaviorId of ids) {
+          const d = (await rpc({ behaviors: { getBehaviorDetails: { behaviorId } } })).behaviors?.getBehaviorDetails;
+          if (d) behaviorsById.set(behaviorId, /** @type {DumpBehavior} */ (d));
+        }
+        /** @type {DeviceInfo} */
+        const dev = { refToBehavior: new Map(), layerIds: keymap.layers.map((l) => l.id) };
+        for (const b of behaviorsById.values()) {
+          const ref = DISPLAY_TO_REF[b.displayName];
+          if (ref && !dev.refToBehavior.has(ref)) dev.refToBehavior.set(ref, b);
+        }
+        const idToIndex = new Map(keymap.layers.map((l, i) => [l.id, i]));
+
+        /** @type {PlanRow[]} */ const rows = [];
+        /** @type {string[]} */ const skipped = [];
+        p.layers.forEach((layer, li) => {
+          const deviceLayer = keymap.layers[li];
+          if (!deviceLayer) { skipped.push(`layer ${li} "${layer.name}" — keyboard has only ${keymap.layers.length} layers`); return; }
+          layer.bindings.forEach((binding, pos) => {
+            const { binding: proposed, note } = studioSafe(binding, p);
+            const current = deviceLayer.bindings[pos];
+            try {
+              const enc = encodeBinding(proposed, dev);
+              if (current && enc.behaviorId === current.behaviorId && enc.param1 === current.param1 && enc.param2 === current.param2) return;
+              rows.push({ layer: li, layerId: deviceLayer.id, pos, proposed, note,
+                current: current ? bindingFromDump(current, behaviorsById, idToIndex) : "(none)" });
+            } catch (e) {
+              skipped.push(`L${li} #${pos}  ${binding}  — ${e instanceof Error ? e.message : String(e)}`);
+            }
+          });
+        });
+
+        if (rows.length === 0) {
+          flash(`Keyboard already matches (Studio-safe).${skipped.length ? ` ${skipped.length} binding(s) still need a firmware build.` : ""}`);
+          return;
+        }
+        const approved = await confirmPlan(rows, skipped);
+        if (!approved) { flash("Push cancelled — nothing changed."); return; }
+
+        /** @type {string[]} */ const failures = [];
+        let done = 0;
+        for (const r of approved) {
+          try {
+            const binding = encodeBinding(r.proposed, dev);
+            const res = await rpc({ keymap: { setLayerBinding: { layerId: r.layerId, keyPosition: r.pos, binding } } });
+            const code = res.keymap?.setLayerBinding ?? 0;
+            if (code !== 0) throw new Error(`keyboard rejected it (code ${code})`);
+            done++;
+            flash(`Pushing… ${done}/${approved.length}`);
+          } catch (e) {
+            failures.push(`L${r.layer} #${r.pos} ${r.proposed}: ${e instanceof Error ? e.message : String(e)}`);
+          }
+        }
+        const saved = (await rpc({ keymap: { saveChanges: true } })).keymap?.saveChanges;
+        if (!saved?.ok) failures.push(`saving failed (code ${saved?.err ?? "unknown"}) — changes are live but lost on reboot`);
+        flash([`Pushed ${done}/${approved.length} key(s)${saved?.ok ? " and saved" : ""}.`,
+          ...failures.map((f) => `✗ ${f}`)].join("\n"));
+      } finally {
+        transport.abortController.abort();
+      }
+    }
+
     // ======================= Wiring =======================
     /** @param {string} name @param {string} text */
     function download(name, text) {
@@ -884,6 +1125,9 @@ ${layerBlocks.join("\n\n")}
     $("export").addEventListener("click", () => {
       if (!project) { alert("Import a dump first."); return; }
       download(`${project.device}.keymap`, exportKeymap(project));
+    });
+    $("push").addEventListener("click", () => {
+      pushToKeyboard().catch((e) => flash(`Push failed: ${e instanceof Error ? e.message : String(e)}`));
     });
     $("save-project").addEventListener("click", () => {
       if (!project) return;
