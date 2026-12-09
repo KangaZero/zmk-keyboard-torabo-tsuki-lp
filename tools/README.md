@@ -1,6 +1,11 @@
 # Keymap tools
 
-Single-file, offline HTML tools. Open in **Chrome or Edge** (no install, no build step).
+**Live editor:** https://kangazero.github.io/zmk-keyboard-torabo-tsuki-lp/
+(auto-deployed from `tools/` by `.github/workflows/pages.yml`)
+
+Single-file HTML tools — also work offline by opening the file directly. EN / 日本語, light / dark / terminal
+themes (terminal = tokyonight-kanga from nix-config), responsive down to phone width.
+**Push to keyboard** needs desktop Chrome or Edge (Web Serial); editing and export work everywhere.
 
 | File | What it does |
 |---|---|

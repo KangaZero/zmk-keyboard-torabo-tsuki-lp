@@ -1,5 +1,15 @@
 name: Build ZMK firmware
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    # Firmware only depends on config/, boards/, snippets/, src/ etc. — skip rebuilds
+    # for the web editor, committed firmware artifacts and docs.
+    paths-ignore:
+      - "tools/**"
+      - "firmware/**"
+      - "**.md"
+      - ".github/workflows/pages.yml"
+  pull_request:
+  workflow_dispatch:
 
 jobs:
   build:

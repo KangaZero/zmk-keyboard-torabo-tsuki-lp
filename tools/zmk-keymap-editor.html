@@ -3,106 +3,213 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ZMK Keymap Editor</title>
+  <meta name="color-scheme" content="light dark">
+  <script>
+    // FOUC guard only: apply the stored theme + language before first paint.
+    // Module scripts are deferred, so doing this there would flash the wrong theme.
+    try {
+      const theme = localStorage.getItem("zmk-mini-editor:theme");
+      if (theme === "light" || theme === "dark" || theme === "terminal") {
+        document.documentElement.dataset.theme = theme;
+        document.querySelector('meta[name="color-scheme"]').content = theme === "light" ? "light" : "dark";
+      }
+      const lang = localStorage.getItem("zmk-mini-editor:lang");
+      if (lang === "en" || lang === "ja") document.documentElement.lang = lang;
+    } catch { /* storage blocked: follow system preference */ }
+  </script>
+  <title>torabo-tsuki keymap editor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+JP:wght@400;600&display=swap">
   <style>
+    /* ================= theme tokens =================
+       No stored theme → follow the OS (light/dark). Stored "light" | "dark" | "terminal" pins it.
+       "terminal" = tokyonight-kanga from nix-config theme.nix (Tokyo Night Moon + Dracula purple). */
     :root {
-      --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #6a737d; --border: #d6dae0;
+      color-scheme: light dark;
+      --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5d6670; --border: #d6dae0;
       --key: #ffffff; --key-border: #b9c0c9; --key-hover: #eef3ff; --accent: #3b6cf6; --accent-text: #ffffff;
-      --trans: #a0a8b3; --warn-bg: #fff4d6; --warn-text: #6b4e00; --chip: #eef1f5;
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px;
-      color-scheme: light;
+      --trans: #8f98a3; --warn-bg: #fff4d6; --warn-text: #6b4e00; --chip: #eef1f5;
+      --font: system-ui, -apple-system, "Segoe UI", "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, "Noto Sans JP", monospace;
+      --radius: 10px; --radius-sm: 6px; --pill: 999px;
+      --target-size: 24px;
+      font-family: var(--font); font-size: 14px;
     }
+    @media (pointer: coarse) { :root { --target-size: 44px; } }
+
     @media (prefers-color-scheme: dark) {
-      :root {
+      :root:not([data-theme]) {
         --bg: #14171c; --panel: #1c2027; --text: #e6e9ee; --muted: #8b95a3; --border: #2e3440;
         --key: #252a33; --key-border: #3a4250; --key-hover: #2c3547; --accent: #6b93ff; --accent-text: #0b1020;
         --trans: #5c6573; --warn-bg: #3a3014; --warn-text: #f2d27a; --chip: #262c36;
-        color-scheme: dark;
       }
     }
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #14171c; --panel: #1c2027; --text: #e6e9ee; --muted: #8b95a3; --border: #2e3440;
+      --key: #252a33; --key-border: #3a4250; --key-hover: #2c3547; --accent: #6b93ff; --accent-text: #0b1020;
+      --trans: #5c6573; --warn-bg: #3a3014; --warn-text: #f2d27a; --chip: #262c36;
+    }
+    :root[data-theme="terminal"] {
+      color-scheme: dark;
+      --bg: #222436; --panel: #1e2030; --text: #c8d3f5; --muted: #828bb8; --border: #2f334d;
+      --key: #222436; --key-border: #444a73; --key-hover: #2d3f76; --accent: #bd93f9; --accent-text: #000000;
+      --trans: #545c7e; --warn-bg: #2f334d; --warn-text: #ffc777; --chip: #2f334d;
+      --term-blue: #82aaff; --term-teal: #4fd6be; --term-green: #c3e88d;
+      --font: var(--mono); --radius: 4px; --radius-sm: 3px; --pill: 3px;
+      font-size: 13px;
+    }
+
+    /* ================= base ================= */
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
-    header { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .75rem 1rem; background: var(--panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+    html { text-size-adjust: 100%; -webkit-text-size-adjust: 100%; }
+    body { margin: 0; background: var(--bg); color: var(--text); overflow-wrap: break-word; }
+    h1 { text-wrap: balance; }
+    p { text-wrap: pretty; }
+    :where(code, .mono) { overflow-wrap: anywhere; }
+    header { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .75rem 1rem;
+             background: var(--panel); border-bottom: 1px solid var(--border); }
+    @media (min-width: 760px) { header { position: sticky; top: 0; z-index: 5; } }
     header h1 { font-size: 1rem; margin: 0 1rem 0 0; }
-    main { max-width: 1200px; margin: 0 auto; padding: 1rem; display: grid; gap: 1rem; }
+    /* minmax(0, 1fr): the implicit `auto` track would grow to the widest child (the board) and widen the page. */
+    main { max-width: 1200px; margin: 0 auto; padding: 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    main > * { min-inline-size: 0; }
     button, select, input, textarea { font: inherit; color: inherit; }
-    button { background: var(--chip); border: 1px solid var(--border); border-radius: 6px; padding: .35rem .7rem; cursor: pointer; }
+    :where(button, select, textarea, input:not([type="checkbox"], [type="radio"], [type="file"])) {
+      min-block-size: var(--target-size); min-inline-size: var(--target-size);
+    }
+    button { background: var(--chip); border: 1px solid var(--border); border-radius: var(--radius-sm);
+             padding: .35rem .7rem; cursor: pointer; touch-action: manipulation; }
     button:hover { border-color: var(--accent); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
     button.active { outline: 2px solid var(--accent); outline-offset: 1px; }
-    select, input[type=text], input[type=number], textarea { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: .3rem .5rem; }
-    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; }
+    select, input[type=text], input[type=number], textarea { background: var(--panel); border: 1px solid var(--border);
+             border-radius: var(--radius-sm); padding: .3rem .5rem; max-inline-size: 100%; }
+    input[type=file] { max-inline-size: 100%; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
     .row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+    .row > :not(button, input, select, textarea, label) { min-inline-size: 0; }
     .muted { color: var(--muted); }
     .spacer { flex: 1; }
-    .banner { background: var(--warn-bg); color: var(--warn-text); padding: .5rem .75rem; border-radius: 8px; }
+    .banner { background: var(--warn-bg); color: var(--warn-text); padding: .5rem .75rem; border-radius: var(--radius-sm);
+              white-space: pre-line; }
     .banner:empty { display: none; }
-    .banner { white-space: pre-line; }
+    code, .mono { font-family: var(--mono); font-size: 12px; }
+    textarea { inline-size: 100%; min-block-size: 10rem; }
+    .visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-    dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px;
-             padding: 1.25rem; width: min(960px, calc(100vw - 32px)); max-height: 85vh; }
+    /* ================= dialog ================= */
+    dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius);
+             padding: 1.25rem; inline-size: min(960px, calc(100vw - 32px)); max-block-size: 85dvh; }
     dialog:modal { overscroll-behavior: contain; }
     dialog::backdrop { background: rgb(0 0 0 / .45); overflow: hidden; overscroll-behavior: contain; }
     dialog h1 { font-size: 1.1rem; margin: 0 0 .5rem; }
-    .plan-wrap { max-height: 50vh; overflow: auto; margin: .5rem 0 1rem; }
-    .plan { width: 100%; border-collapse: collapse; font-size: 13px; }
-    .plan th, .plan td { text-align: left; padding: .3rem .4rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .plan-wrap { max-block-size: 50dvh; overflow: auto; margin: .5rem 0 1rem; }
+    .plan { inline-size: 100%; border-collapse: collapse; font-size: 13px; }
+    .plan th, .plan td { text-align: start; padding: .3rem .4rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
     .plan th { position: sticky; top: 0; background: var(--panel); }
-    .plan input { width: 100%; }
+    .plan input { inline-size: 100%; min-inline-size: 9rem; }
 
+    /* ================= tabs (WAI-ARIA tablist, single row, scrolls) ================= */
+    @property --fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+    @property --fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+    .tabs { display: flex; gap: .3rem; overflow-x: auto; scrollbar-width: none; padding: 2px 2px .4rem;
+            margin-bottom: .5rem; scroll-padding-inline: 2rem;
+            --fade-size: 2rem;
+            mask: linear-gradient(black, black) no-clip subtract,
+                  linear-gradient(to right, black, transparent) 0 0 / var(--fade-start) 100% no-repeat no-clip,
+                  linear-gradient(to right, transparent, black) 100% 0 / var(--fade-end) 100% no-repeat no-clip;
+            animation: reveal-fade-start linear both, hide-fade-end linear both;
+            animation-timeline: scroll(self inline);
+            animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%; }
+    @keyframes reveal-fade-start { to { --fade-start: var(--fade-size); } }
+    @keyframes hide-fade-end { from { --fade-end: var(--fade-size); } }
+    .tabs [role="tab"] { flex: none; position: relative; border-radius: var(--pill); }
+    .tabs [role="tab"][aria-selected="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+    .tabs [role="tab"][aria-selected="true"]::after { content: ""; position: absolute; inset: auto 20% -5px; border-block-end: 3px solid var(--accent); }
+
+    /* ================= board ================= */
+    .board-scroll { overflow-x: auto; overscroll-behavior-x: contain; padding-block-end: .25rem; }
     #board { position: relative; margin: 0 auto; }
-    .key { position: absolute; border: 1px solid var(--key-border); background: var(--key); border-radius: 7px; cursor: pointer;
-           display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-           padding: 2px; overflow: hidden; line-height: 1.1; user-select: none; }
+    .key { position: absolute; border: 1px solid var(--key-border); background: var(--key); border-radius: calc(var(--radius) * .7);
+           cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+           padding: 2px; overflow: hidden; line-height: 1.1; user-select: none; touch-action: manipulation;
+           min-block-size: 0; min-inline-size: 0; }
     .key:hover { background: var(--key-hover); }
-    .key.selected { outline: 3px solid var(--accent); z-index: 2; }
-    .key .main { font-weight: 600; font-size: 12px; word-break: break-word; }
+    .key[aria-pressed="true"] { outline: 3px solid var(--accent); z-index: 2; }
+    .key .main { font-weight: 600; font-size: 12px; overflow-wrap: anywhere; }
     .key .sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+    #board.compact .key .main { font-size: 10px; }
+    #board.compact .key .sub { font-size: 8px; }
     .key.is-trans .main { color: var(--trans); font-weight: 400; }
     .key.is-none { opacity: .45; }
+    .board-hint { font-size: 12px; margin: .25rem 0 0; }
 
-    .tabs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .75rem; }
-    .tabs button { border-radius: 999px; }
+    /* ================= palette ================= */
     .section-title { margin: .75rem 0 .35rem; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
     .grid { display: flex; flex-wrap: wrap; gap: .3rem; }
-    .grid button { min-width: 3.1rem; min-height: 2.4rem; padding: .25rem .4rem; }
-    .td-card { border: 1px solid var(--border); border-radius: 8px; padding: .75rem; margin-bottom: .6rem; display: grid; gap: .5rem; }
+    .grid button { min-inline-size: max(3.1rem, var(--target-size)); min-block-size: max(2.6rem, var(--target-size)); padding: .25rem .4rem; }
+    .td-card { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .75rem; margin-bottom: .6rem; display: grid; gap: .5rem; }
     .td-card.editing { border-color: var(--accent); }
     .slot { display: grid; grid-template-columns: 9rem 1fr auto; gap: .4rem; align-items: center; }
-    .slot button.target { text-align: left; }
-    .slot-picker { margin: .5rem 0 .25rem; padding: .75rem; border: 1px dashed var(--accent); border-radius: 8px; }
-    code, .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; }
-    textarea { width: 100%; min-height: 10rem; }
-    #drop { border: 2px dashed var(--border); border-radius: 10px; padding: 3rem 1rem; text-align: center; }
+    .slot button.target { text-align: start; overflow-wrap: anywhere; }
+    .slot-picker { margin: .5rem 0 .25rem; padding: .75rem; border: 1px dashed var(--accent); border-radius: var(--radius-sm); }
+    #drop { border: 2px dashed var(--border); border-radius: var(--radius); padding: 3rem 1rem; text-align: center; }
     #drop.over { border-color: var(--accent); }
-    @media (max-width: 600px) { .slot { grid-template-columns: 1fr; } }
+
+    /* ================= terminal flavour ================= */
+    :root[data-theme="terminal"] header h1::before { content: "❯ "; color: var(--accent); }
+    :root[data-theme="terminal"] .section-title { color: var(--term-blue); text-transform: none; letter-spacing: 0; }
+    :root[data-theme="terminal"] .section-title::before { content: "# "; color: var(--muted); }
+    :root[data-theme="terminal"] .banner::before { content: "[info] "; color: var(--term-teal); }
+    :root[data-theme="terminal"] code { color: var(--term-green); }
+    :root[data-theme="terminal"] ::selection { background: #2d3f76; color: var(--text); }
+
+    /* ================= small screens ================= */
+    @media (max-width: 760px) {
+      header { padding: .6rem .75rem; }
+      header .spacer { display: none; }
+      header > :not(h1) { flex: 1 1 auto; }
+      header h1 { flex-basis: 100%; }
+      main { padding: .75rem; gap: .75rem; }
+      .panel { padding: .75rem; }
+      .slot { grid-template-columns: 1fr; }
+      .inspector input[type=text] { flex: 1 1 100%; }
+    }
   </style>
 </head>
 <body>
   <header>
-    <h1>ZMK Keymap Editor</h1>
-    <label class="row"><span class="muted">Import</span><input id="file" type="file" accept=".json,application/json"></label>
-    <select id="layout-select" title="Physical layout to display"></select>
+    <h1 data-i18n="appTitle">torabo-tsuki keymap editor</h1>
+    <label class="row"><span class="muted" data-i18n="import">Import</span><input id="file" type="file" accept=".json,application/json"></label>
+    <select id="layout-select" data-i18n-title="layoutSelectTitle" data-i18n-aria-label="layoutSelectTitle"></select>
     <span class="spacer"></span>
-    <button id="push" title="Write this layout to the keyboard over USB (no build; Studio-safe stand-ins)">⚡ Push to keyboard</button>
-    <button id="save-project">Save project .json</button>
-    <button id="export" class="primary">Export .keymap</button>
+    <button id="lang" type="button"></button>
+    <button id="theme" type="button"></button>
+    <button id="push" type="button"></button>
+    <button id="save-project" type="button" data-i18n="saveProject">Save project .json</button>
+    <button id="export" type="button" class="primary" data-i18n="exportKeymap">Export .keymap</button>
   </header>
 
   <dialog id="push-dialog" aria-labelledby="push-title">
-    <h1 id="push-title">Push to keyboard</h1>
+    <h1 id="push-title" data-i18n="pushTitle">Push to keyboard</h1>
     <div id="push-body"></div>
     <form method="dialog" class="row">
-      <button value="cancel" autofocus>Cancel</button>
+      <button value="cancel" autofocus data-i18n="cancel">Cancel</button>
       <span class="spacer"></span>
-      <button value="push" class="primary">Push &amp; save</button>
+      <button value="push" class="primary" data-i18n="pushAndSave">Push &amp; save</button>
     </form>
   </dialog>
 
   <main id="app">
     <div id="drop" class="panel">
-      <p><strong>Drop <code>dumped-keymap.json</code> here</strong> (from zmk-studio-dump.html) or a saved project .json.</p>
-      <p class="muted">Work auto-saves in this browser.</p>
+      <p><strong data-i18n="dropTitle">Drop dumped-keymap.json or a saved project .json here</strong></p>
+      <p class="muted" data-i18n="autosaveNote">Work auto-saves in this browser.</p>
+      <p id="load-site-wrap" hidden><button id="load-site" class="primary" type="button" data-i18n="loadFromSite">Load torabo-tsuki-project.json from this site</button></p>
     </div>
   </main>
 
@@ -468,6 +575,193 @@ ${layerBlocks.join("\n\n")}
 `;
     }
 
+    // ======================= i18n (EN / 日本語) =======================
+    /** @typedef {"en" | "ja"} Lang */
+    const LANG_KEY = "zmk-mini-editor:lang";
+    const I18N = /** @type {const} */ ({
+      en: {
+        appTitle: "torabo-tsuki keymap editor",
+        import: "Import", layoutSelectTitle: "Physical layout to display",
+        saveProject: "Save project .json", exportKeymap: "Export .keymap",
+        pushButton: "⚡ Push to keyboard", pushTitle: "Push to keyboard", cancel: "Cancel", pushAndSave: "Push & save",
+        pushButtonTitle: "Write this layout to the keyboard over USB (no build; Studio-safe stand-ins)",
+        pushUnsupported: "Push needs Web Serial — desktop Chrome or Edge with the keyboard on USB",
+        dropTitle: "Drop dumped-keymap.json or a saved project .json here",
+        autosaveNote: "Work auto-saves in this browser.",
+        loadFromSite: "Load torabo-tsuki-project.json from this site",
+        langSwitch: "日本語", langSwitchLabel: "Switch language to Japanese",
+        themeLight: "☀ Light", themeDark: "☾ Dark", themeTerminal: "❯_ Terminal", themeAuto: "{theme} (auto)",
+        themeTitle: "Theme: {theme}. Click to cycle light → dark → terminal",
+        layersLabel: "Layers", renameLayer: "Rename layer", addLayer: "+ Layer", removeLayer: "− Last layer",
+        confirmRemoveLayer: "Delete last layer \"{name}\"?",
+        boardLabel: "Keyboard layout, layer {layer}", boardHint: "← scroll the board sideways to see both halves →",
+        keyAria: "Key {pos}: {binding}",
+        inspectorEmpty: "Click a key, then pick an action below. Selection auto-advances.",
+        keyN: "Key #{pos}", onLayer: "on {layer}", rawBinding: "Raw binding — edit and press Enter",
+        trans: "▽ Trans", none: "None",
+        actionsLabel: "Actions",
+        tabBasic: "Basic", tabSymbols: "Symbols", tabNav: "Nav / F-keys", tabMedia: "Media", tabMouse: "Mouse",
+        tabLayers: "Layers", tabHoldtap: "Mod-Tap / Layer-Tap", tabTd: "Tap Dance", tabSystem: "System / BT", tabCustom: "Custom",
+        secLetters: "Letters", secNumbers: "Numbers", secPunct: "Punctuation", secEditing: "Editing", secMods: "Modifiers",
+        secJapanese: "Japanese", secSymbols: "Shifted symbols", secNav: "Navigation", secFkeys: "Function keys",
+        secOther: "Other", secNumpad: "Numpad", secMedia: "Media / consumer", secMove: "Move", secScroll: "Scroll",
+        secButtons: "Buttons", secMo: "Momentary (hold)", secTog: "Toggle", secTo: "Switch to", secSl: "One-shot layer",
+        secBasics: "Basics", secBt: "Bluetooth / output",
+        secModWrap: "Key + modifiers (e.g. Ctrl+Shift+T) — toggle mods, then pick a key",
+        holdtapIntro: "Choose what happens on HOLD, then pick the TAP key from Basic / Symbols / Nav.",
+        secMt: "Mod-Tap (&mt — built-in, hold-preferred)",
+        secHrm: "Home-row mod (&hrm — balanced + typing-streak guard, defined on export)",
+        secLt: "Layer-Tap (&lt — hold = layer)", secSk: "One-shot modifier (&sk)", oneShot: "1-shot {key}",
+        cancelBuilder: "Cancel builder",
+        pendingTd: "Editing a tap-dance slot → pick an action in the picker under the slot. Click a board key to go back.",
+        pendingLt: "Layer-Tap (hold {layer})", pendingMods: "Key with {mods}", pendingMt: "Mod-Tap (hold {mod})",
+        pendingHrm: "Home-row mod (hold {mod})", pendingSuffix: "{what}: now pick the TAP key from Basic / Symbols / Nav.",
+        needKp: "That builder needs a normal key (&kp) — pick one from Basic / Symbols / Nav.",
+        slotTooComplex: "Tap-dance slots take simple actions only (one parameter: &kp X, &mo 1, &mkp LCLK…).",
+        selectKeyFirst: "Click a key on the board first.", needAmp: "Bindings start with & (e.g. &kp A).",
+        slotTap: "Tap", slotHold: "Hold", slotDtap: "Double-tap", slotDhold: "Tap → Hold",
+        slotPickBelow: "↓ pick an action below", slotEmpty: "(empty — click to set)", clear: "Clear",
+        tdName: "Name (shown on key + in Studio)", termMs: "term ms", flavor: "Hold-tap flavor",
+        assignToKey: "Assign to selected key", delete: "Delete", confirmDeleteTd: "Delete {name}? Keys using it become &none.",
+        tdIntro: "One key, up to four actions. Click a slot, then pick an action. Single taps wait for the term to expire, so keep tap-dances off fast-typing letters.",
+        newTd: "+ New tap-dance",
+        customBehaviors: "Inside behaviors { } — macros, custom hold-taps",
+        customBehaviorsHelp: "Raw devicetree pasted into the exported behaviors { } block. Reference it via the raw binding box (e.g. &my_macro).",
+        customRoot: "Root level — combos { }, conditional-layers { }, etc.",
+        layoutOption: "{name} ({count} keys)",
+        importFailed: "Import failed: {error}", importFirst: "Import a project first.",
+        loadFailed: "Couldn't load project: {error}",
+        // push
+        pushPickPort: "Pick the keyboard's serial port (close ZMK Studio first)…",
+        pushLocked: "Keyboard locked → press your &studio_unlock key. Retrying…",
+        pushReading: "Reading keyboard…",
+        pushInSync: "Keyboard already matches (Studio-safe).", pushInSyncSkipped: " {count} binding(s) still need a firmware build.",
+        pushCancelled: "Push cancelled — nothing changed.", pushProgress: "Pushing… {done}/{total}",
+        pushDone: "Pushed {done}/{total} key(s).", pushDoneSaved: "Pushed {done}/{total} key(s) and saved.",
+        pushFailed: "Push failed: {error}",
+        pushSaveFailed: "saving failed (code {code}) — changes are live but lost on reboot",
+        pushRejected: "keyboard rejected it (code {code})",
+        planIntro: "{count} key(s) differ from the keyboard. Review, edit if needed, then push. Changes are saved on the keyboard.",
+        planSkipped: "{count} binding(s) can't be set without a firmware build — skipped",
+        colLayer: "Layer", colKey: "Key", colNow: "On keyboard now", colNew: "Will set (editable)", colNote: "Note",
+        newBindingAria: "New binding for layer {layer} key {pos}",
+        noteHrmSpace: "&hrm {mod} SPACE → plain Space (Mod-Tap on Space misfires while typing)",
+        noteHrm: "&hrm → built-in Mod-Tap (hold-preferred, no typing guard)",
+        noteTd: "tap-dance \"{name}\" → its single-tap action only",
+        layerMissing: "layer {index} \"{name}\" — keyboard has only {count} layers",
+        errNotInFirmware: "{ref} isn't in the current firmware (needs a build)",
+        errMouse: "Studio can't set mouse move/scroll direction (needs a build)",
+      },
+      ja: {
+        appTitle: "torabo-tsuki キーマップエディタ",
+        import: "読み込み", layoutSelectTitle: "表示する物理レイアウト",
+        saveProject: "プロジェクト保存 (.json)", exportKeymap: ".keymap を書き出し",
+        pushButton: "⚡ キーボードへ送信", pushTitle: "キーボードへ送信", cancel: "キャンセル", pushAndSave: "送信して保存",
+        pushButtonTitle: "このレイアウトを USB 経由でキーボードへ書き込みます（ビルド不要・Studio 互換の代替を使用）",
+        pushUnsupported: "送信には Web Serial が必要です — デスクトップ版 Chrome / Edge で USB 接続してください",
+        dropTitle: "dumped-keymap.json または保存したプロジェクト .json をここにドロップ",
+        autosaveNote: "作業内容はこのブラウザに自動保存されます。",
+        loadFromSite: "このサイトから torabo-tsuki-project.json を読み込む",
+        langSwitch: "English", langSwitchLabel: "表示言語を英語に切り替え",
+        themeLight: "☀ ライト", themeDark: "☾ ダーク", themeTerminal: "❯_ ターミナル", themeAuto: "{theme}（自動）",
+        themeTitle: "テーマ: {theme}。クリックで ライト → ダーク → ターミナル を切り替え",
+        layersLabel: "レイヤー", renameLayer: "レイヤー名を変更", addLayer: "+ レイヤー", removeLayer: "− 最後のレイヤー",
+        confirmRemoveLayer: "最後のレイヤー「{name}」を削除しますか？",
+        boardLabel: "キー配置（レイヤー {layer}）", boardHint: "← ボードを横にスクロールすると両手側が見られます →",
+        keyAria: "キー {pos}: {binding}",
+        inspectorEmpty: "キーをクリックして、下からアクションを選んでください。選択は自動で次のキーへ進みます。",
+        keyN: "キー #{pos}", onLayer: "レイヤー: {layer}", rawBinding: "バインディングを直接編集（Enter で確定）",
+        trans: "▽ 透過", none: "なし",
+        actionsLabel: "アクション",
+        tabBasic: "基本", tabSymbols: "記号", tabNav: "移動 / Fキー", tabMedia: "メディア", tabMouse: "マウス",
+        tabLayers: "レイヤー", tabHoldtap: "モッドタップ / レイヤータップ", tabTd: "タップダンス", tabSystem: "システム / BT", tabCustom: "カスタム",
+        secLetters: "文字", secNumbers: "数字", secPunct: "句読点・記号", secEditing: "編集", secMods: "修飾キー",
+        secJapanese: "日本語入力", secSymbols: "シフト記号", secNav: "カーソル移動", secFkeys: "ファンクションキー",
+        secOther: "その他", secNumpad: "テンキー", secMedia: "メディア", secMove: "カーソル移動", secScroll: "スクロール",
+        secButtons: "ボタン", secMo: "押している間だけ (MO)", secTog: "トグル", secTo: "切り替え", secSl: "ワンショットレイヤー",
+        secBasics: "基本", secBt: "Bluetooth / 出力先",
+        secModWrap: "修飾キー付きキー（例: Ctrl+Shift+T）— 修飾キーを選んでからキーを選択",
+        holdtapIntro: "長押し時の動作を選び、次に「基本 / 記号 / 移動」からタップ時のキーを選んでください。",
+        secMt: "モッドタップ（&mt — 標準、hold-preferred）",
+        secHrm: "ホームロウモッド（&hrm — balanced ＋ 連続入力ガード、書き出し時に定義）",
+        secLt: "レイヤータップ（&lt — 長押しでレイヤー）", secSk: "ワンショット修飾キー（&sk）", oneShot: "ワンショット {key}",
+        cancelBuilder: "選択をキャンセル",
+        pendingTd: "タップダンスのスロットを編集中 → スロット下のピッカーからアクションを選択。ボードのキーをクリックで戻ります。",
+        pendingLt: "レイヤータップ（長押し {layer}）", pendingMods: "{mods} 付きキー", pendingMt: "モッドタップ（長押し {mod}）",
+        pendingHrm: "ホームロウモッド（長押し {mod}）", pendingSuffix: "{what}: 「基本 / 記号 / 移動」からタップ時のキーを選んでください。",
+        needKp: "この操作には通常キー（&kp）が必要です — 「基本 / 記号 / 移動」から選んでください。",
+        slotTooComplex: "タップダンスのスロットには単純なアクション（パラメータ1つ: &kp X, &mo 1, &mkp LCLK…）のみ指定できます。",
+        selectKeyFirst: "先にボード上のキーをクリックしてください。", needAmp: "バインディングは & で始まります（例: &kp A）。",
+        slotTap: "タップ", slotHold: "長押し", slotDtap: "ダブルタップ", slotDhold: "タップ → 長押し",
+        slotPickBelow: "↓ 下からアクションを選択", slotEmpty: "（未設定 — クリックして設定）", clear: "クリア",
+        tdName: "名前（キーと Studio に表示）", termMs: "判定時間 ms", flavor: "ホールドタップの判定方式",
+        assignToKey: "選択中のキーに割り当て", delete: "削除", confirmDeleteTd: "{name} を削除しますか？使用中のキーは &none になります。",
+        tdIntro: "1つのキーに最大4つのアクション。スロットをクリックしてアクションを選択。シングルタップは判定時間を待つため、高速入力する文字キーには使わないでください。",
+        newTd: "+ タップダンスを追加",
+        customBehaviors: "behaviors { } 内 — マクロ、カスタム hold-tap など",
+        customBehaviorsHelp: "書き出す behaviors { } ブロックにそのまま挿入される devicetree。直接編集ボックスから参照できます（例: &my_macro）。",
+        customRoot: "ルート階層 — combos { }, conditional-layers { } など",
+        layoutOption: "{name}（{count} キー）",
+        importFailed: "読み込みに失敗しました: {error}", importFirst: "先にプロジェクトを読み込んでください。",
+        loadFailed: "プロジェクトを読み込めませんでした: {error}",
+        pushPickPort: "キーボードのシリアルポートを選択してください（先に ZMK Studio を閉じてください）…",
+        pushLocked: "キーボードがロックされています → &studio_unlock キーを押してください。再試行中…",
+        pushReading: "キーボードを読み込み中…",
+        pushInSync: "キーボードは既に一致しています（Studio 互換）。", pushInSyncSkipped: " {count} 件はファームウェアのビルドが必要です。",
+        pushCancelled: "送信をキャンセルしました — 変更はありません。", pushProgress: "送信中… {done}/{total}",
+        pushDone: "{done}/{total} キーを送信しました。", pushDoneSaved: "{done}/{total} キーを送信して保存しました。",
+        pushFailed: "送信に失敗しました: {error}",
+        pushSaveFailed: "保存に失敗しました（コード {code}）— 変更は反映中ですが再起動で失われます",
+        pushRejected: "キーボードが拒否しました（コード {code}）",
+        planIntro: "{count} 個のキーがキーボードと異なります。確認・必要なら編集してから送信してください。変更はキーボードに保存されます。",
+        planSkipped: "{count} 件はファームウェアのビルドなしでは設定できません — スキップ",
+        colLayer: "レイヤー", colKey: "キー", colNow: "現在のキーボード", colNew: "設定する値（編集可）", colNote: "備考",
+        newBindingAria: "レイヤー {layer} キー {pos} の新しいバインディング",
+        noteHrmSpace: "&hrm {mod} SPACE → 通常のスペース（スペースのモッドタップは入力中に誤爆しやすい）",
+        noteHrm: "&hrm → 標準モッドタップ（hold-preferred、連続入力ガードなし）",
+        noteTd: "タップダンス「{name}」→ シングルタップのアクションのみ",
+        layerMissing: "レイヤー {index}「{name}」— キーボードには {count} レイヤーしかありません",
+        errNotInFirmware: "{ref} は現在のファームウェアにありません（ビルドが必要）",
+        errMouse: "Studio ではマウス移動 / スクロールの方向を設定できません（ビルドが必要）",
+      },
+    });
+    /** @typedef {keyof typeof I18N.en} MsgKey */
+
+    /** @returns {Lang} */
+    function initialLang() {
+      const fromDoc = document.documentElement.lang;   // set by the pre-paint script if stored
+      try {
+        const stored = localStorage.getItem(LANG_KEY);
+        if (stored === "en" || stored === "ja") return stored;
+      } catch { /* storage unavailable */ }
+      if (fromDoc === "ja") return "ja";
+      return navigator.languages.some((l) => l.toLowerCase().startsWith("ja")) ? "ja" : "en";
+    }
+    /** @type {Lang} */
+    let lang = initialLang();
+
+    /** Translate a message key, filling {placeholders}. @param {MsgKey} key @param {Record<string, string | number>} [vars] */
+    function t(key, vars = {}) {
+      const template = I18N[lang][key] ?? I18N.en[key];
+      return template.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ""));
+    }
+
+    /** Apply translations to static markup (data-i18n*, <html lang>, <title>). */
+    function applyStaticI18n() {
+      document.documentElement.lang = lang;
+      document.title = t("appTitle");
+      for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(/** @type {MsgKey} */ (el.getAttribute("data-i18n")));
+      for (const el of document.querySelectorAll("[data-i18n-title]")) el.setAttribute("title", t(/** @type {MsgKey} */ (el.getAttribute("data-i18n-title"))));
+      for (const el of document.querySelectorAll("[data-i18n-aria-label]")) el.setAttribute("aria-label", t(/** @type {MsgKey} */ (el.getAttribute("data-i18n-aria-label"))));
+      const langBtn = $("lang");
+      langBtn.replaceChildren(h("span", { lang: lang === "en" ? "ja" : "en" }, t("langSwitch")));
+      langBtn.setAttribute("aria-label", t("langSwitchLabel"));
+      const push = /** @type {HTMLButtonElement} */ ($("push"));
+      push.textContent = t("pushButton");
+      push.title = "serial" in navigator ? t("pushButtonTitle") : t("pushUnsupported");
+      applyThemeLabel();
+    }
+
     // ======================= State =======================
     /** @returns {Project | null} */
     function loadSaved() {
@@ -508,7 +802,7 @@ ${layerBlocks.join("\n\n")}
     function applyPending(/** @type {string} */ binding) {
       const p = ui.pending;
       if (!p) return binding;
-      if (!binding.startsWith("&kp ")) { flash("That builder needs a normal key (&kp) — pick one from Basic/Symbols/Nav."); return null; }
+      if (!binding.startsWith("&kp ")) { flash(t("needKp")); return null; }
       const code = binding.slice(4);
       ui.pending = null;
       switch (p.type) {
@@ -526,19 +820,19 @@ ${layerBlocks.join("\n\n")}
       const binding = applyPending(raw);
       if (binding === null) return;
       ui.message = "";
-      const t = ui.target;
-      if (t.kind === "td") {
-        if (tokens(binding).length > 2) { flash("Tap-dance slots take simple actions only (one parameter: &kp X, &mo 1, &mkp LCLK…)."); return; }
-        const td = project.tapDances.find((x) => x.id === t.tdId);
-        if (td) td.slots[t.slot] = binding;
+      const target = ui.target;
+      if (target.kind === "td") {
+        if (tokens(binding).length > 2) { flash(t("slotTooComplex")); return; }
+        const td = project.tapDances.find((x) => x.id === target.tdId);
+        if (td) td.slots[target.slot] = binding;
         commit();
         return;
       }
-      if (t.pos === null) { flash("Click a key on the board first."); return; }
-      project.layers[ui.layer].bindings[t.pos] = binding;
+      if (target.pos === null) { flash(t("selectKeyFirst")); return; }
+      project.layers[ui.layer].bindings[target.pos] = binding;
       const order = viewMap();
-      const next = order[order.indexOf(t.pos) + 1];
-      ui.target = { kind: "key", pos: next ?? t.pos };   // auto-advance like Vial
+      const next = order[order.indexOf(target.pos) + 1];
+      ui.target = { kind: "key", pos: next ?? target.pos };   // auto-advance like Vial
       commit();
     }
 
@@ -556,62 +850,101 @@ ${layerBlocks.join("\n\n")}
         if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), /** @type {EventListener} */ (v));
         else if (k === "class") el.className = String(v);
         else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
-        else if (k in el) /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (el))[k] = v;
-        else el.setAttribute(k, String(v));
+        else if (k.includes("-") || k === "spellcheck" || !(k in el)) el.setAttribute(k, String(v));
+        else /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (el))[k] = v;
       }
       el.append(.../** @type {(Node | string)[]} */ (children.filter((c) => c !== null && c !== undefined && c !== false)));
       return el;
     }
     const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
-    const itemButton = (/** @type {Item} */ i) => h("button", { title: i.b, onclick: () => pick(i.b) }, i.l);
+    const itemButton = (/** @type {Item} */ i) =>
+      h("button", { type: "button", title: i.b, "data-fk": `item:${i.b}`, onclick: () => pick(i.b) }, i.l);
     const section = (/** @type {string} */ title, /** @type {Item[]} */ items) =>
       h("div", {}, h("div", { class: "section-title" }, title), h("div", { class: "grid" }, ...items.map(itemButton)));
+
+    /**
+     * WAI-ARIA tablist: one tab stop, arrow keys / Home / End move + select (selection follows focus).
+     * Focus survives re-render through data-fk (see render()).
+     * @param {string} idPrefix @param {string} label
+     * @param {readonly (readonly [string, string])[]} tabs [id, label][]
+     * @param {string} current @param {(id: string) => void} onSelect
+     */
+    function tabList(idPrefix, label, tabs, current, onSelect) {
+      const ids = tabs.map(([id]) => id);
+      return h("div", {
+        role: "tablist", "aria-label": label, class: "tabs",
+        onkeydown: (/** @type {KeyboardEvent} */ e) => {
+          const i = ids.indexOf(current);
+          const next = e.key === "ArrowRight" ? (i + 1) % ids.length
+            : e.key === "ArrowLeft" ? (i - 1 + ids.length) % ids.length
+            : e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : -1;
+          if (next < 0) return;
+          e.preventDefault();
+          onSelect(ids[next]);
+          document.getElementById(`${idPrefix}-tab-${ids[next]}`)?.focus();
+        },
+      }, ...tabs.map(([id, text]) => h("button", {
+        type: "button", role: "tab", id: `${idPrefix}-tab-${id}`, "data-fk": `${idPrefix}-tab-${id}`,
+        "aria-selected": String(id === current), tabindex: id === current ? "0" : "-1",
+        onclick: () => onSelect(id),
+      }, text)));
+    }
 
     // ======================= Render =======================
     function render() {
       const app = $("app");
       if (!project) return;
       const p = project;
+      // Full re-render replaces the DOM: remember which control had focus and restore it after.
+      const focusKey = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.fk : undefined;
       ui.layer = Math.min(ui.layer, p.layers.length - 1);
       if (ui.target.kind === "key" && ui.target.pos !== null) ui.lastKeyPos = ui.target.pos;
       app.replaceChildren(
         renderLayerBar(p),
-        h("div", { class: "banner" }, pendingText() || ui.message),
+        h("div", { class: "banner", role: "status" }, pendingText() || ui.message),
         renderBoard(p),
         renderInspector(p),
         renderPalette(p),
       );
       renderLayoutSelect(p);
+      if (focusKey) {
+        const el = app.querySelector(`[data-fk="${CSS.escape(focusKey)}"]`);
+        if (el instanceof HTMLElement) el.focus({ preventScroll: true });
+      }
+      // Keep the selected tab visible inside its scrolling tablist (without scrolling the page).
+      for (const tab of app.querySelectorAll('[role="tab"][aria-selected="true"]')) {
+        tab.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" });
+      }
     }
 
     function pendingText() {
       const p = ui.pending;
-      if (!p) return ui.target.kind === "td" ? `Editing a tap-dance slot → pick an action in the picker under the slot. Click a board key to go back.` : "";
-      const what = p.type === "lt" ? `Layer-Tap (hold ${layerName(p.layer)})`
-        : p.type === "mods" ? `Key with ${p.mods.join("+")}`
-        : `${p.type === "hrm" ? "Home-row mod" : "Mod-Tap"} (hold ${codeLabel(p.mod)})`;
-      return `${what}: now pick the TAP key from Basic / Symbols / Nav.`;
+      if (!p) return ui.target.kind === "td" ? t("pendingTd") : "";
+      const what = p.type === "lt" ? t("pendingLt", { layer: layerName(p.layer) })
+        : p.type === "mods" ? t("pendingMods", { mods: p.mods.join("+") })
+        : t(p.type === "hrm" ? "pendingHrm" : "pendingMt", { mod: codeLabel(p.mod) });
+      return t("pendingSuffix", { what });
     }
 
     /** @param {Project} p */
     function renderLayerBar(p) {
-      return h("div", { class: "panel row" },
-        ...p.layers.map((l, i) => h("button", {
-          class: i === ui.layer ? "active primary" : "",
-          onclick: () => { ui.layer = i; render(); },
-        }, `${i}: ${l.name}`)),
+      return h("div", { class: "panel row layer-bar" },
+        tabList("layer", t("layersLabel"), p.layers.map((l, i) => /** @type {const} */ ([String(i), `${i}: ${l.name}`])),
+          String(ui.layer), (id) => { ui.layer = Number(id); render(); }),
         h("span", { class: "spacer" }),
         h("input", {
-          type: "text", value: p.layers[ui.layer].name, title: "Rename layer", size: 12,
+          type: "text", value: p.layers[ui.layer].name, title: t("renameLayer"), "aria-label": t("renameLayer"), size: 12,
+          enterkeyhint: "done",
           onchange: (/** @type {Event} */ e) => { p.layers[ui.layer].name = /** @type {HTMLInputElement} */ (e.target).value; commit(); },
         }),
         h("button", {
+          type: "button", "data-fk": "add-layer",
           onclick: () => { p.layers.push({ name: `Layer ${p.layers.length}`, bindings: p.layers[0].bindings.map(() => "&trans") }); ui.layer = p.layers.length - 1; commit(); },
-        }, "+ Layer"),
+        }, t("addLayer")),
         h("button", {
-          disabled: p.layers.length <= 1,
-          onclick: () => { if (confirm(`Delete last layer "${p.layers[p.layers.length - 1].name}"?`)) { p.layers.pop(); commit(); } },
-        }, "− Last layer"),
+          type: "button", "data-fk": "remove-layer", disabled: p.layers.length <= 1,
+          onclick: () => { if (confirm(t("confirmRemoveLayer", { name: p.layers[p.layers.length - 1].name }))) { p.layers.pop(); commit(); } },
+        }, t("removeLayer")),
       );
     }
 
@@ -621,21 +954,26 @@ ${layerBlocks.join("\n\n")}
       const map = viewMap();
       const maxX = Math.max(...view.keys.map((k) => k.x + k.width));
       const maxY = Math.max(...view.keys.map((k) => k.y + k.height));
-      const available = Math.min(window.innerWidth - 64, 1150);
-      const s = Math.min(0.62, available / maxX);   // px per layout unit (100 units = 1u key)
+      // px per layout unit (100 units = 1u key). Keys never drop below the touch target size;
+      // when the board is wider than the screen it scrolls inside its own region, not the page.
+      const coarse = matchMedia("(pointer: coarse)").matches;
+      const minScale = coarse ? 0.48 : 0.4;
+      const available = Math.min(document.documentElement.clientWidth, 1200) - (window.innerWidth <= 760 ? 52 : 66);
+      const s = Math.max(minScale, Math.min(0.62, available / maxX));
+      const overflows = maxX * s > available + 1;
       const bindings = p.layers[ui.layer].bindings;
 
-      const board = h("div", { id: "board", style: { width: `${maxX * s}px`, height: `${maxY * s + 30}px` } });
+      const board = h("div", { id: "board", class: s < 0.5 ? "compact" : "", style: { width: `${maxX * s}px`, height: `${maxY * s + 30}px` } });
       view.keys.forEach((k, i) => {
         const pos = map[i];
         const binding = bindings[pos] ?? "&none";
         const { main, sub } = bindingLabel(binding);
         const hasPivot = k.rx !== 0 || k.ry !== 0;
-        const el = h("div", {
-          class: ["key",
-            ui.target.kind === "key" && ui.target.pos === pos ? "selected" : "",
-            binding === "&trans" ? "is-trans" : "",
-            binding === "&none" ? "is-none" : ""].join(" "),
+        const selected = ui.target.kind === "key" && ui.target.pos === pos;
+        board.append(h("button", {
+          type: "button", "data-fk": `key:${pos}`,
+          "aria-label": t("keyAria", { pos, binding }), "aria-pressed": String(selected),
+          class: ["key", binding === "&trans" ? "is-trans" : "", binding === "&none" ? "is-none" : ""].join(" "),
           title: `#${pos}  ${binding}`,
           style: {
             left: `${k.x * s}px`, top: `${k.y * s}px`,
@@ -644,96 +982,93 @@ ${layerBlocks.join("\n\n")}
             transformOrigin: hasPivot ? `${(k.rx - k.x) * s}px ${(k.ry - k.y) * s}px` : "center",
           },
           onclick: () => { ui.target = { kind: "key", pos }; ui.message = ""; render(); },
-        }, h("span", { class: "main" }, main), sub ? h("span", { class: "sub" }, sub) : null);
-        board.append(el);
+        }, h("span", { class: "main", "aria-hidden": "true" }, main), sub ? h("span", { class: "sub", "aria-hidden": "true" }, sub) : null));
       });
-      return h("div", { class: "panel" }, board);
+      // Scrollable 2-D content: keyboard-reachable named region (WCAG 1.4.10 reflow exception).
+      const scroller = h("div", overflows
+        ? { class: "board-scroll", role: "region", tabindex: "0", "aria-label": t("boardLabel", { layer: p.layers[ui.layer].name }) }
+        : { class: "board-scroll" }, board);
+      return h("div", { class: "panel", role: "tabpanel", "aria-labelledby": `layer-tab-${ui.layer}` },
+        scroller, overflows ? h("p", { class: "board-hint muted" }, t("boardHint")) : null);
     }
 
     /** @param {Project} p */
     function renderInspector(p) {
-      const t = ui.target;
-      if (t.kind !== "key" || t.pos === null) {
-        return h("div", { class: "panel muted" }, "Click a key, then pick an action below. Selection auto-advances.");
-      }
-      const pos = t.pos;
+      const target = ui.target;
+      if (target.kind !== "key" || target.pos === null) return h("div", { class: "panel muted" }, t("inspectorEmpty"));
+      const pos = target.pos;
       const current = p.layers[ui.layer].bindings[pos];
-      return h("div", { class: "panel row" },
-        h("strong", {}, `Key #${pos}`),
-        h("span", { class: "muted" }, `on ${p.layers[ui.layer].name}`),
+      return h("div", { class: "panel row inspector" },
+        h("strong", {}, t("keyN", { pos })),
+        h("span", { class: "muted" }, t("onLayer", { layer: p.layers[ui.layer].name })),
         h("input", {
-          type: "text", class: "mono", value: current, size: 40, title: "Raw binding — edit and press Enter",
+          type: "text", class: "mono", value: current, size: 40, title: t("rawBinding"), "aria-label": t("rawBinding"),
+          enterkeyhint: "done", autocapitalize: "off", autocomplete: "off", spellcheck: "false",
           onkeydown: (/** @type {KeyboardEvent} */ e) => {
-            if (e.key !== "Enter") return;
+            // isComposing: don't commit while a Japanese IME is mid-composition.
+            if (e.key !== "Enter" || e.isComposing) return;
             const v = /** @type {HTMLInputElement} */ (e.target).value.trim();
-            if (!v.startsWith("&")) { flash("Bindings start with & (e.g. &kp A)."); return; }
+            if (!v.startsWith("&")) { flash(t("needAmp")); return; }
             p.layers[ui.layer].bindings[pos] = v; commit();
           },
         }),
-        h("button", { onclick: () => pick("&trans") }, "▽ Trans"),
-        h("button", { onclick: () => pick("&none") }, "None"),
+        h("button", { type: "button", "data-fk": "insp-trans", onclick: () => pick("&trans") }, t("trans")),
+        h("button", { type: "button", "data-fk": "insp-none", onclick: () => pick("&none") }, t("none")),
       );
     }
 
-    /** @param {Project} p */
-    const TABS = /** @type {const} */ ([["basic", "Basic"], ["symbols", "Symbols"], ["nav", "Nav / F-keys"],
-      ["media", "Media"], ["mouse", "Mouse"], ["layers", "Layers"], ["holdtap", "Mod-Tap / Layer-Tap"],
-      ["td", "Tap Dance"], ["system", "System / BT"], ["custom", "Custom"]]);
+    /** @returns {[string, string][]} */
+    const paletteTabs = () => [["basic", t("tabBasic")], ["symbols", t("tabSymbols")], ["nav", t("tabNav")],
+      ["media", t("tabMedia")], ["mouse", t("tabMouse")], ["layers", t("tabLayers")], ["holdtap", t("tabHoldtap")],
+      ["td", t("tabTd")], ["system", t("tabSystem")], ["custom", t("tabCustom")]];
     /** Tabs whose actions fit a tap-dance slot (one parameter max). */
-    const SLOT_TABS = TABS.filter(([id]) => !["holdtap", "td", "custom"].includes(id));
+    const slotTabs = () => paletteTabs().filter(([id]) => !["holdtap", "td", "custom"].includes(id));
 
     /** @param {Project} p @param {string} tabId @returns {(HTMLElement | null)[]} */
     function tabContent(p, tabId) {
       switch (tabId) {
-        case "basic": return [section("Letters", LETTERS), section("Numbers", NUMBERS), section("Punctuation", PUNCT),
-          section("Editing", EDITING), section("Modifiers", MODS), section("Japanese", JAPANESE)];
-        case "symbols": return [section("Shifted symbols", SYMBOLS), renderModWrap()];
-        case "nav": return [section("Navigation", NAV), section("Function keys", FKEYS), section("Other", MISC), section("Numpad", NUMPAD)];
-        case "media": return [section("Media / consumer", MEDIA)];
-        case "mouse": return [section("Move", MOUSE_MOVE), section("Scroll", MOUSE_SCROLL), section("Buttons", MOUSE_BTN)];
+        case "basic": return [section(t("secLetters"), LETTERS), section(t("secNumbers"), NUMBERS), section(t("secPunct"), PUNCT),
+          section(t("secEditing"), EDITING), section(t("secMods"), MODS), section(t("secJapanese"), JAPANESE)];
+        case "symbols": return [section(t("secSymbols"), SYMBOLS), renderModWrap()];
+        case "nav": return [section(t("secNav"), NAV), section(t("secFkeys"), FKEYS), section(t("secOther"), MISC), section(t("secNumpad"), NUMPAD)];
+        case "media": return [section(t("secMedia"), MEDIA)];
+        case "mouse": return [section(t("secMove"), MOUSE_MOVE), section(t("secScroll"), MOUSE_SCROLL), section(t("secButtons"), MOUSE_BTN)];
         case "layers": {
           const per = (/** @type {string} */ ref, /** @type {string} */ title) =>
             section(title, p.layers.map((l, i) => ({ b: `${ref} ${i}`, l: `${i}: ${l.name}` })));
-          return [per("&mo", "Momentary (hold)"), per("&tog", "Toggle"), per("&to", "Switch to"), per("&sl", "One-shot layer")];
+          return [per("&mo", t("secMo")), per("&tog", t("secTog")), per("&to", t("secTo")), per("&sl", t("secSl"))];
         }
         case "holdtap": return renderHoldTapBuilders(p);
         case "td": return renderTapDances(p);
-        case "system": return [section("Basics", SYSTEM), section("Bluetooth / output", BT)];
+        case "system": return [section(t("secBasics"), SYSTEM), section(t("secBt"), BT)];
         case "custom": return renderCustom(p);
         default: return [];
       }
     }
 
-    /**
-     * @param {readonly (readonly [string, string])[]} tabs
-     * @param {string} current
-     * @param {(id: string) => void} onSelect
-     */
-    const tabBar = (tabs, current, onSelect) => h("div", { class: "tabs" }, ...tabs.map(([id, label]) =>
-      h("button", { class: current === id ? "active primary" : "", onclick: () => onSelect(id) }, label)));
-
     /** @param {Project} p */
     function renderPalette(p) {
       return h("div", { class: "panel" },
-        tabBar(TABS, ui.tab, (id) => { ui.tab = id; render(); }),
-        ...tabContent(p, ui.tab),
+        tabList("pal", t("actionsLabel"), paletteTabs(), ui.tab, (id) => { ui.tab = id; render(); }),
+        h("div", { role: "tabpanel", "aria-labelledby": `pal-tab-${ui.tab}` }, ...tabContent(p, ui.tab)),
       );
     }
 
     /** Inline picker shown directly under the active tap-dance slot. @param {Project} p */
     function renderSlotPicker(p) {
       return h("div", { class: "slot-picker" },
-        tabBar(SLOT_TABS, ui.slotTab, (id) => { ui.slotTab = id; render(); }),
-        ...tabContent(p, ui.slotTab),
+        tabList("slot", t("actionsLabel"), slotTabs(), ui.slotTab, (id) => { ui.slotTab = id; render(); }),
+        h("div", { role: "tabpanel", "aria-labelledby": `slot-tab-${ui.slotTab}` }, ...tabContent(p, ui.slotTab)),
       );
     }
 
     function renderModWrap() {
       const selected = ui.pending?.type === "mods" ? ui.pending.mods : [];
-      const wraps = /** @type {[string, string][]} */ ([["LC", "Ctrl"], ["LS", "Shift"], ["LA", "Alt"], ["LG", "Win"], ["RA", "AltGr"]]);
+      const wraps = /** @type {[string, string][]} */ ([["LC", "Ctrl"], ["LS", "Shift"], ["LA", "Alt"], ["LG", "Win/⌘"], ["RA", "AltGr"]]);
       return h("div", {},
-        h("div", { class: "section-title" }, "Key + modifiers (e.g. Ctrl+Shift+T) — toggle mods, then pick a key"),
+        h("div", { class: "section-title" }, t("secModWrap")),
         h("div", { class: "grid" }, ...wraps.map(([fn, label]) => h("button", {
+          type: "button", "data-fk": `wrap:${fn}`, "aria-pressed": String(selected.includes(fn)),
           class: selected.includes(fn) ? "active primary" : "",
           onclick: () => {
             const mods = selected.includes(fn) ? selected.filter((m) => m !== fn) : [...selected, fn];
@@ -748,28 +1083,32 @@ ${layerBlocks.join("\n\n")}
     function renderHoldTapBuilders(p) {
       const isPending = (/** @type {Pending} */ x) => JSON.stringify(ui.pending) === JSON.stringify(x);
       const modButtons = (/** @type {"mt" | "hrm"} */ type) => MOD_CODES.map((mod) => h("button", {
+        type: "button", "data-fk": `${type}:${mod}`, "aria-pressed": String(isPending({ type, mod })),
         class: isPending({ type, mod }) ? "active primary" : "",
         onclick: () => { ui.pending = isPending({ type, mod }) ? null : { type, mod }; render(); },
       }, codeLabel(mod)));
       return [
-        h("p", { class: "muted" }, "Choose what happens on HOLD, then pick the TAP key from Basic / Symbols / Nav."),
-        h("div", { class: "section-title" }, "Mod-Tap  (&mt — built-in, hold-preferred)"),
+        h("p", { class: "muted" }, t("holdtapIntro")),
+        h("div", { class: "section-title" }, t("secMt")),
         h("div", { class: "grid" }, ...modButtons("mt")),
-        h("div", { class: "section-title" }, "Home-row mod  (&hrm — balanced + typing-streak guard, defined on export)"),
+        h("div", { class: "section-title" }, t("secHrm")),
         h("div", { class: "grid" }, ...modButtons("hrm")),
-        h("div", { class: "section-title" }, "Layer-Tap  (&lt — hold = layer)"),
+        h("div", { class: "section-title" }, t("secLt")),
         h("div", { class: "grid" }, ...p.layers.map((l, i) => h("button", {
+          type: "button", "data-fk": `lt:${i}`, "aria-pressed": String(isPending({ type: "lt", layer: i })),
           class: isPending({ type: "lt", layer: i }) ? "active primary" : "",
           onclick: () => { ui.pending = isPending({ type: "lt", layer: i }) ? null : { type: "lt", layer: i }; render(); },
         }, `${i}: ${l.name}`))),
-        section("One-shot modifier (&sk)", MOD_CODES.map((m) => ({ b: `&sk ${m}`, l: `1-shot ${codeLabel(m)}` }))),
-        ui.pending ? h("p", {}, h("button", { onclick: () => { ui.pending = null; render(); } }, "Cancel builder")) : null,
+        section(t("secSk"), MOD_CODES.map((m) => ({ b: `&sk ${m}`, l: t("oneShot", { key: codeLabel(m) }) }))),
+        ui.pending ? h("p", {}, h("button", { type: "button", onclick: () => { ui.pending = null; render(); } }, t("cancelBuilder"))) : null,
       ];
     }
 
     /** @param {Project} p */
     function renderTapDances(p) {
-      const slugs = new Set(p.tapDances.map((t) => t.id));
+      /** @type {Record<TdSlot, MsgKey>} */
+      const slotKeys = { tap: "slotTap", hold: "slotHold", dtap: "slotDtap", dhold: "slotDhold" };
+      const slugs = new Set(p.tapDances.map((x) => x.id));
       const newTd = () => {
         let n = p.tapDances.length + 1;
         while (slugs.has(`td_${n}`)) n++;
@@ -786,76 +1125,76 @@ ${layerBlocks.join("\n\n")}
           const active = editing && ui.target.kind === "td" && ui.target.slot === slot;
           const value = td.slots[slot];
           const row = h("div", { class: "slot" },
-            h("span", {}, SLOT_LABELS[slot]),
+            h("span", { id: `${td.id}-${slot}-label` }, t(slotKeys[slot])),
             h("button", {
+              type: "button", "data-fk": `slot:${td.id}:${slot}`, "aria-pressed": String(active),
+              "aria-describedby": `${td.id}-${slot}-label`,
               class: `target ${active ? "active primary" : ""}`,
               onclick: () => { ui.target = { kind: "td", tdId: td.id, slot }; ui.pending = null; render(); },
-            }, value ? `${bindingLabel(value).main}  ·  ${value}` : active ? "↓ pick an action below" : "(empty — click to set)"),
-            h("button", { title: "Clear", onclick: () => { td.slots[slot] = ""; commit(); } }, "×"),
+            }, value ? `${bindingLabel(value).main}  ·  ${value}` : active ? t("slotPickBelow") : t("slotEmpty")),
+            h("button", { type: "button", title: t("clear"), "aria-label": `${t("clear")}: ${t(slotKeys[slot])}`,
+              onclick: () => { td.slots[slot] = ""; commit(); } }, "×"),
           );
           return active ? h("div", {}, row, renderSlotPicker(p)) : row;
         };
         return h("div", { class: `td-card ${editing ? "editing" : ""}` },
           h("div", { class: "row" },
-            h("input", { type: "text", value: td.name, size: 16, title: "Name (shown on key + in Studio)",
+            h("input", { type: "text", value: td.name, size: 16, title: t("tdName"), "aria-label": t("tdName"), enterkeyhint: "done",
               onchange: (/** @type {Event} */ e) => { td.name = /** @type {HTMLInputElement} */ (e.target).value || td.id; commit(); } }),
             h("code", {}, `&${td.id}`),
-            h("label", { class: "row" }, "term ms",
-              h("input", { type: "number", value: td.term, min: 100, max: 500, step: 10, style: { width: "5rem" },
+            h("label", { class: "row" }, t("termMs"),
+              h("input", { type: "number", inputmode: "numeric", value: td.term, min: 100, max: 500, step: 10, style: { width: "5.5rem" },
                 onchange: (/** @type {Event} */ e) => { td.term = Number(/** @type {HTMLInputElement} */ (e.target).value) || 200; commit(); } })),
             h("select", {
-              title: "Hold-tap flavor",
+              title: t("flavor"), "aria-label": t("flavor"),
               onchange: (/** @type {Event} */ e) => { td.flavor = /** @type {Flavor} */ (/** @type {HTMLSelectElement} */ (e.target).value); commit(); },
             }, ...FLAVORS.map((f) => h("option", { value: f, selected: f === td.flavor }, f))),
             h("span", { class: "spacer" }),
             h("button", {
-              class: "primary",
-              disabled: ui.lastKeyPos === null,
+              type: "button", class: "primary", disabled: ui.lastKeyPos === null,
               onclick: () => {
                 const pos = ui.target.kind === "key" ? ui.target.pos : ui.lastKeyPos;
-                if (pos === null) { flash("Select a key on the board first."); return; }
+                if (pos === null) { flash(t("selectKeyFirst")); return; }
                 p.layers[ui.layer].bindings[pos] = `&${td.id}`;
                 ui.target = { kind: "key", pos };
                 commit();
               },
-            }, "Assign to selected key"),
+            }, t("assignToKey")),
             h("button", {
+              type: "button",
               onclick: () => {
-                if (!confirm(`Delete ${td.name}? Keys using it become &none.`)) return;
+                if (!confirm(t("confirmDeleteTd", { name: td.name }))) return;
                 p.layers.forEach((l) => { l.bindings = l.bindings.map((b) => (b === `&${td.id}` ? "&none" : b)); });
                 p.tapDances = p.tapDances.filter((x) => x !== td);
                 ui.target = { kind: "key", pos: ui.lastKeyPos };
                 commit();
               },
-            }, "Delete"),
+            }, t("delete")),
           ),
           slotRow("tap"), slotRow("hold"), slotRow("dtap"), slotRow("dhold"),
         );
       });
 
       return [
-        h("p", { class: "muted" }, "One key, up to four actions. Click a slot, then pick an action from any tab. ",
-          "Single taps wait for the term to expire, so keep tap-dances off fast-typing letters."),
+        h("p", { class: "muted" }, t("tdIntro")),
         ...cards,
-        h("button", { class: "primary", onclick: newTd }, "+ New tap-dance"),
+        h("button", { type: "button", class: "primary", "data-fk": "new-td", onclick: newTd }, t("newTd")),
       ];
     }
 
     /** @param {Project} p */
     function renderCustom(p) {
       return [
-        h("div", { class: "section-title" }, "Inside behaviors { } — macros, custom hold-taps"),
-        h("p", { class: "muted" }, "Raw devicetree pasted into the exported ", h("code", {}, "behaviors { }"),
-          " block — for macros, combos-style behaviors, custom hold-taps. Reference them via the raw binding box above (e.g. ",
-          h("code", {}, "&my_macro"), ")."),
+        h("div", { class: "section-title", id: "custom-behaviors-label" }, t("customBehaviors")),
+        h("p", { class: "muted" }, t("customBehaviorsHelp")),
         h("textarea", {
-          class: "mono", value: p.customDts, spellcheck: false,
+          class: "mono", value: p.customDts, spellcheck: "false", "aria-labelledby": "custom-behaviors-label",
           placeholder: "my_macro: my_macro {\n    compatible = \"zmk,behavior-macro\";\n    #binding-cells = <0>;\n    bindings = <&kp H &kp I>;\n};",
           onchange: (/** @type {Event} */ e) => { p.customDts = /** @type {HTMLTextAreaElement} */ (e.target).value; commit(); },
         }),
-        h("div", { class: "section-title" }, "Root level — combos { }, conditional-layers { }, etc."),
+        h("div", { class: "section-title", id: "custom-root-label" }, t("customRoot")),
         h("textarea", {
-          class: "mono", value: p.rootDts ?? "", spellcheck: false,
+          class: "mono", value: p.rootDts ?? "", spellcheck: "false", "aria-labelledby": "custom-root-label",
           placeholder: "combos {\n    compatible = \"zmk,combos\";\n\n    bt_clear {\n        bindings = <&bt BT_CLR>;\n        key-positions = <28 29>;\n        layers = <2>;\n    };\n};",
           onchange: (/** @type {Event} */ e) => { p.rootDts = /** @type {HTMLTextAreaElement} */ (e.target).value; commit(); },
         }),
@@ -868,10 +1207,12 @@ ${layerBlocks.join("\n\n")}
       const full = p.layouts[p.fullLayoutIndex];
       sel.replaceChildren(...p.layouts.map((l, i) => h("option", {
         value: String(i), selected: i === p.viewLayoutIndex, disabled: mapLayout(l, full) === null,
-      }, `${l.name} (${l.keys.length} keys)`)));
+      }, t("layoutOption", { name: l.name, count: l.keys.length }))));
     }
 
     // ======================= Push to keyboard (ZMK Studio RPC) =======================
+    /** Translator alias for functions where `t` is the local token array. */
+    const tr = (/** @type {MsgKey} */ key, /** @type {Record<string, string | number>} */ vars = {}) => t(key, vars);
     // Writes the layout live over USB, like ZMK Studio. Studio can only use behaviors already
     // compiled into the firmware, so custom ones (&hrm, tap-dances) get the closest stand-in.
     const CLIENT_URL = "https://cdn.jsdelivr.net/npm/@zmkfirmware/zmk-studio-ts-client@0.0.18/+esm";
@@ -917,7 +1258,7 @@ ${layerBlocks.join("\n\n")}
       const t = tokens(binding);
       const ref = t[0];
       const beh = dev.refToBehavior.get(ref);
-      if (!beh) throw new Error(`${ref} isn't in the current firmware (needs a build)`);
+      if (!beh) throw new Error(tr("errNotInFirmware", { ref }));
       const raw = (/** @type {number} */ p1 = 0, /** @type {number} */ p2 = 0) => ({ behaviorId: beh.id, param1: p1, param2: p2 });
       const need = (/** @type {number} */ n) => { if (t.length - 1 !== n) throw new Error(`${ref} expects ${n} parameter(s)`); };
       const layer = (/** @type {string} */ s) => {
@@ -945,7 +1286,7 @@ ${layerBlocks.join("\n\n")}
           if (!btn) throw new Error(`unknown mouse button ${t[1]}`);
           return raw(Number(btn[0]));
         }
-        case "&mmv": case "&msc": throw new Error("Studio can't set mouse move/scroll direction (needs a build)");
+        case "&mmv": case "&msc": throw new Error(tr("errMouse"));
         default:
           if (t.length > 1) throw new Error(`${ref} with parameters can't be set via Studio`);
           return raw();
@@ -957,12 +1298,12 @@ ${layerBlocks.join("\n\n")}
       const t = tokens(binding);
       if (t[0] === "&hrm") {
         return t[2] === "SPACE"
-          ? { binding: "&kp SPACE", note: `&hrm ${t[1]} SPACE → plain Space (Mod-Tap on Space misfires while typing)` }
-          : { binding: `&mt ${t[1]} ${t[2]}`, note: "&hrm → built-in Mod-Tap (hold-preferred, no typing guard)" };
+          ? { binding: "&kp SPACE", note: tr("noteHrmSpace", { mod: t[1] }) }
+          : { binding: `&mt ${t[1]} ${t[2]}`, note: tr("noteHrm") };
       }
       const td = p.tapDances.find((x) => `&${x.id}` === t[0]);
       if (td) {
-        return { binding: td.slots.tap || td.slots.hold || "&none", note: `tap-dance "${td.name}" → its single-tap action only` };
+        return { binding: td.slots.tap || td.slots.hold || "&none", note: tr("noteTd", { name: td.name }) };
       }
       return { binding, note: "" };
     }
@@ -975,20 +1316,20 @@ ${layerBlocks.join("\n\n")}
       /** @type {HTMLInputElement[]} */
       const inputs = [];
       const table = h("table", { class: "plan" },
-        h("thead", {}, h("tr", {}, h("th", {}, "Layer"), h("th", {}, "Key"), h("th", {}, "On keyboard now"),
-          h("th", {}, "Will set (editable)"), h("th", {}, "Note"))),
+        h("thead", {}, h("tr", {}, h("th", {}, t("colLayer")), h("th", {}, t("colKey")), h("th", {}, t("colNow")),
+          h("th", {}, t("colNew")), h("th", {}, t("colNote")))),
         h("tbody", {}, ...rows.map((r) => {
           const input = /** @type {HTMLInputElement} */ (h("input", { type: "text", class: "mono", value: r.proposed,
-            "aria-label": `New binding for layer ${r.layer} key ${r.pos}` }));
+            "aria-label": t("newBindingAria", { layer: r.layer, pos: r.pos }) }));
           inputs.push(input);
           return h("tr", {}, h("td", {}, `${r.layer}: ${layerName(r.layer)}`), h("td", {}, `#${r.pos}`),
             h("td", { class: "mono" }, r.current), h("td", {}, input), h("td", { class: "muted" }, r.note));
         })));
       $("push-body").replaceChildren(
-        h("p", {}, `${rows.length} key(s) differ from the keyboard. Review, edit if needed, then push. Changes are saved on the keyboard.`),
+        h("p", {}, t("planIntro", { count: rows.length })),
         h("div", { class: "plan-wrap" }, table),
         skipped.length
-          ? h("details", {}, h("summary", {}, `${skipped.length} binding(s) can't be set without a firmware build — skipped`),
+          ? h("details", {}, h("summary", {}, t("planSkipped", { count: skipped.length })),
             h("ul", { class: "mono" }, ...skipped.map((s) => h("li", {}, s))))
           : null,
       );
@@ -1004,11 +1345,11 @@ ${layerBlocks.join("\n\n")}
     }
 
     async function pushToKeyboard() {
-      if (!project) { flash("Import a project first."); return; }
-      if (!("serial" in navigator)) { flash("Web Serial unsupported — use Chrome or Edge."); return; }
+      if (!project) { flash(t("importFirst")); return; }
+      if (!("serial" in navigator)) { flash(t("pushUnsupported")); return; }
       const p = project;
       const [client, serial] = await Promise.all([import(CLIENT_URL), import(SERIAL_URL)]);
-      flash("Pick the keyboard's serial port (close ZMK Studio first)…");
+      flash(t("pushPickPort"));
       const transport = await serial.connect();
       try {
         const conn = client.create_rpc_connection(transport);
@@ -1017,13 +1358,13 @@ ${layerBlocks.join("\n\n")}
           for (;;) {
             try { return await client.call_rpc(conn, req); } catch (e) {
               if (!(e instanceof client.MetaError) || e.condition !== UNLOCK_REQUIRED) throw e;
-              flash("Keyboard locked → press your &studio_unlock key. Retrying…");
+              flash(t("pushLocked"));
               await new Promise((r) => setTimeout(r, 1500));
             }
           }
         };
 
-        flash("Reading keyboard…");
+        flash(t("pushReading"));
         const keymap = /** @type {{ layers: { id: number, bindings: DumpBinding[] }[] }} */ ((await rpc({ keymap: { getKeymap: true } })).keymap?.getKeymap);
         const ids = /** @type {number[]} */ ((await rpc({ behaviors: { listAllBehaviors: true } })).behaviors?.listAllBehaviors?.behaviors ?? []);
         /** @type {Map<number, DumpBehavior>} */
@@ -1044,7 +1385,7 @@ ${layerBlocks.join("\n\n")}
         /** @type {string[]} */ const skipped = [];
         p.layers.forEach((layer, li) => {
           const deviceLayer = keymap.layers[li];
-          if (!deviceLayer) { skipped.push(`layer ${li} "${layer.name}" — keyboard has only ${keymap.layers.length} layers`); return; }
+          if (!deviceLayer) { skipped.push(t("layerMissing", { index: li, name: layer.name, count: keymap.layers.length })); return; }
           layer.bindings.forEach((binding, pos) => {
             const { binding: proposed, note } = studioSafe(binding, p);
             const current = deviceLayer.bindings[pos];
@@ -1060,11 +1401,11 @@ ${layerBlocks.join("\n\n")}
         });
 
         if (rows.length === 0) {
-          flash(`Keyboard already matches (Studio-safe).${skipped.length ? ` ${skipped.length} binding(s) still need a firmware build.` : ""}`);
+          flash(t("pushInSync") + (skipped.length ? t("pushInSyncSkipped", { count: skipped.length }) : ""));
           return;
         }
         const approved = await confirmPlan(rows, skipped);
-        if (!approved) { flash("Push cancelled — nothing changed."); return; }
+        if (!approved) { flash(t("pushCancelled")); return; }
 
         /** @type {string[]} */ const failures = [];
         let done = 0;
@@ -1073,16 +1414,16 @@ ${layerBlocks.join("\n\n")}
             const binding = encodeBinding(r.proposed, dev);
             const res = await rpc({ keymap: { setLayerBinding: { layerId: r.layerId, keyPosition: r.pos, binding } } });
             const code = res.keymap?.setLayerBinding ?? 0;
-            if (code !== 0) throw new Error(`keyboard rejected it (code ${code})`);
+            if (code !== 0) throw new Error(t("pushRejected", { code }));
             done++;
-            flash(`Pushing… ${done}/${approved.length}`);
+            flash(t("pushProgress", { done, total: approved.length }));
           } catch (e) {
             failures.push(`L${r.layer} #${r.pos} ${r.proposed}: ${e instanceof Error ? e.message : String(e)}`);
           }
         }
         const saved = (await rpc({ keymap: { saveChanges: true } })).keymap?.saveChanges;
-        if (!saved?.ok) failures.push(`saving failed (code ${saved?.err ?? "unknown"}) — changes are live but lost on reboot`);
-        flash([`Pushed ${done}/${approved.length} key(s)${saved?.ok ? " and saved" : ""}.`,
+        if (!saved?.ok) failures.push(t("pushSaveFailed", { code: saved?.err ?? "?" }));
+        flash([t(saved?.ok ? "pushDoneSaved" : "pushDone", { done, total: approved.length }),
           ...failures.map((f) => `✗ ${f}`)].join("\n"));
       } finally {
         transport.abortController.abort();
@@ -1092,18 +1433,23 @@ ${layerBlocks.join("\n\n")}
     // ======================= Wiring =======================
     /** @param {string} name @param {string} text */
     function download(name, text) {
-      const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: name });
-      /** @type {HTMLAnchorElement} */ (a).click();
-      setTimeout(() => URL.revokeObjectURL(/** @type {HTMLAnchorElement} */ (a).href), 1000);
+      const a = /** @type {HTMLAnchorElement} */ (h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: name }));
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
+    /** @param {Project} next */
+    function openProject(next) {
+      project = next;
+      ui.layer = 0; ui.target = { kind: "key", pos: null }; ui.pending = null; ui.message = "";
+      commit();
     }
 
     async function importFile(/** @type {File} */ file) {
       try {
-        project = projectFromJson(JSON.parse(await file.text()));
-        ui.layer = 0; ui.target = { kind: "key", pos: null }; ui.pending = null; ui.message = "";
-        commit();
+        openProject(projectFromJson(JSON.parse(await file.text())));
       } catch (e) {
-        alert(`Import failed: ${e instanceof Error ? e.message : String(e)}`);
+        alert(t("importFailed", { error: e instanceof Error ? e.message : String(e) }));
       }
     }
 
@@ -1123,22 +1469,114 @@ ${layerBlocks.join("\n\n")}
       commit();
     });
     $("export").addEventListener("click", () => {
-      if (!project) { alert("Import a dump first."); return; }
+      if (!project) { alert(t("importFirst")); return; }
       download(`${project.device}.keymap`, exportKeymap(project));
     });
-    $("push").addEventListener("click", () => {
-      pushToKeyboard().catch((e) => flash(`Push failed: ${e instanceof Error ? e.message : String(e)}`));
-    });
     $("save-project").addEventListener("click", () => {
-      if (!project) return;
+      if (!project) { alert(t("importFirst")); return; }
       download(`${project.device}-editor-project.json`, JSON.stringify(project, null, 2));
     });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { ui.pending = null; ui.message = ""; render(); }
-    });
-    let resizeTimer = 0;
-    window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = window.setTimeout(render, 150); });
 
+    // ---------- theme: system default; cycle light → dark → terminal ----------
+    // Data model: no stored value = follow the OS. A stored value pins it.
+    // Stepping onto the theme the OS already uses clears the pin instead of storing it,
+    // so the page keeps following the OS after the user cycles back.
+    const THEMES = /** @type {const} */ (["light", "dark", "terminal"]);
+    const THEME_KEY = "zmk-mini-editor:theme";
+    const systemDark = matchMedia("(prefers-color-scheme: dark)");
+    /** @returns {"light" | "dark" | "terminal" | null} */
+    function storedTheme() {
+      const v = document.documentElement.dataset.theme;
+      return v === "light" || v === "dark" || v === "terminal" ? v : null;
+    }
+    const renderedTheme = () => storedTheme() ?? (systemDark.matches ? "dark" : "light");
+    /** @param {"light" | "dark" | "terminal" | null} theme */
+    function setTheme(theme) {
+      const meta = /** @type {HTMLMetaElement} */ (document.querySelector('meta[name="color-scheme"]'));
+      if (theme) {
+        document.documentElement.dataset.theme = theme;
+        meta.content = theme === "light" ? "light" : "dark";
+      } else {
+        delete document.documentElement.dataset.theme;
+        meta.content = "light dark";
+      }
+      applyThemeLabel();
+    }
+    function applyThemeLabel() {
+      const current = renderedTheme();
+      /** @type {Record<string, MsgKey>} */
+      const keys = { light: "themeLight", dark: "themeDark", terminal: "themeTerminal" };
+      const name = t(keys[current]);
+      const label = storedTheme() ? name : t("themeAuto", { theme: name });
+      const btn = $("theme");
+      btn.textContent = label;
+      btn.title = t("themeTitle", { theme: label });
+    }
+    $("theme").addEventListener("click", () => {
+      const next = THEMES[(THEMES.indexOf(renderedTheme()) + 1) % THEMES.length];
+      const followSystem = next !== "terminal" && next === (systemDark.matches ? "dark" : "light");
+      setTheme(followSystem ? null : next);
+      try {
+        if (followSystem) localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, next);
+      } catch { /* storage unavailable: theme still applies for this visit */ }
+    });
+    systemDark.addEventListener("change", applyThemeLabel);
+
+    // ---------- language: EN ⇄ 日本語 ----------
+    $("lang").addEventListener("click", () => {
+      lang = lang === "en" ? "ja" : "en";
+      try { localStorage.setItem(LANG_KEY, lang); } catch { /* storage unavailable */ }
+      applyStaticI18n();
+      render();
+    });
+
+    // ---------- keep theme / language / project in sync across tabs ----------
+    window.addEventListener("storage", (e) => {
+      if (e.key === THEME_KEY) {
+        const v = e.newValue;
+        setTheme(v === "light" || v === "dark" || v === "terminal" ? v : null);
+      } else if (e.key === LANG_KEY && (e.newValue === "en" || e.newValue === "ja")) {
+        lang = e.newValue; applyStaticI18n(); render();
+      } else if (e.key === STORAGE_KEY && e.newValue) {
+        try { project = projectFromJson(JSON.parse(e.newValue)); render(); } catch { /* ignore malformed */ }
+      }
+    });
+
+    // ---------- served over http(s) (GitHub Pages): offer the repo's project file ----------
+    if (location.protocol.startsWith("http")) {
+      const wrap = document.getElementById("load-site-wrap");
+      if (wrap) wrap.hidden = false;
+      document.getElementById("load-site")?.addEventListener("click", async () => {
+        try {
+          const res = await fetch("./torabo-tsuki-project.json", { cache: "no-cache" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          openProject(projectFromJson(await res.json()));
+        } catch (e) {
+          alert(t("loadFailed", { error: e instanceof Error ? e.message : String(e) }));
+        }
+      });
+    }
+
+    // ---------- push: Web Serial only exists in desktop Chromium ----------
+    /** @type {HTMLButtonElement} */ ($("push")).disabled = !("serial" in navigator);
+    $("push").addEventListener("click", () => {
+      pushToKeyboard().catch((e) => flash(t("pushFailed", { error: e instanceof Error ? e.message : String(e) })));
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) { ui.pending = null; ui.message = ""; render(); }
+    });
+    let lastWidth = window.innerWidth;
+    let resizeTimer = 0;
+    window.addEventListener("resize", () => {
+      // Mobile browsers fire resize when the URL bar shows/hides; only re-layout on width changes.
+      if (window.innerWidth === lastWidth) return;
+      lastWidth = window.innerWidth;
+      clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(render, 150);
+    });
+
+    applyStaticI18n();
     render();
   </script>
 </body>
