@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZMK Keymap Editor</title>
+  <style>
+    :root {
+      --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #6a737d; --border: #d6dae0;
+      --key: #ffffff; --key-border: #b9c0c9; --key-hover: #eef3ff; --accent: #3b6cf6; --accent-text: #ffffff;
+      --trans: #a0a8b3; --warn-bg: #fff4d6; --warn-text: #6b4e00; --chip: #eef1f5;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #14171c; --panel: #1c2027; --text: #e6e9ee; --muted: #8b95a3; --border: #2e3440;
+        --key: #252a33; --key-border: #3a4250; --key-hover: #2c3547; --accent: #6b93ff; --accent-text: #0b1020;
+        --trans: #5c6573; --warn-bg: #3a3014; --warn-text: #f2d27a; --chip: #262c36;
+        color-scheme: dark;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .75rem 1rem; background: var(--panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+    header h1 { font-size: 1rem; margin: 0 1rem 0 0; }
+    main { max-width: 1200px; margin: 0 auto; padding: 1rem; display: grid; gap: 1rem; }
+    button, select, input, textarea { font: inherit; color: inherit; }
+    button { background: var(--chip); border: 1px solid var(--border); border-radius: 6px; padding: .35rem .7rem; cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+    button.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+    select, input[type=text], input[type=number], textarea { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: .3rem .5rem; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; }
+    .row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+    .muted { color: var(--muted); }
+    .spacer { flex: 1; }
+    .banner { background: var(--warn-bg); color: var(--warn-text); padding: .5rem .75rem; border-radius: 8px; }
+    .banner:empty { display: none; }
+
+    #board { position: relative; margin: 0 auto; }
+    .key { position: absolute; border: 1px solid var(--key-border); background: var(--key); border-radius: 7px; cursor: pointer;
+           display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+           padding: 2px; overflow: hidden; line-height: 1.1; user-select: none; }
+    .key:hover { background: var(--key-hover); }
+    .key.selected { outline: 3px solid var(--accent); z-index: 2; }
+    .key .main { font-weight: 600; font-size: 12px; word-break: break-word; }
+    .key .sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .key.is-trans .main { color: var(--trans); font-weight: 400; }
+    .key.is-none { opacity: .45; }
+
+    .tabs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .75rem; }
+    .tabs button { border-radius: 999px; }
+    .section-title { margin: .75rem 0 .35rem; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .grid { display: flex; flex-wrap: wrap; gap: .3rem; }
+    .grid button { min-width: 3.1rem; min-height: 2.4rem; padding: .25rem .4rem; }
+    .td-card { border: 1px solid var(--border); border-radius: 8px; padding: .75rem; margin-bottom: .6rem; display: grid; gap: .5rem; }
+    .td-card.editing { border-color: var(--accent); }
+    .slot { display: grid; grid-template-columns: 9rem 1fr auto; gap: .4rem; align-items: center; }
+    .slot button.target { text-align: left; }
+    .slot-picker { margin: .5rem 0 .25rem; padding: .75rem; border: 1px dashed var(--accent); border-radius: 8px; }
+    code, .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; }
+    textarea { width: 100%; min-height: 10rem; }
+    #drop { border: 2px dashed var(--border); border-radius: 10px; padding: 3rem 1rem; text-align: center; }
+    #drop.over { border-color: var(--accent); }
+    @media (max-width: 600px) { .slot { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ZMK Keymap Editor</h1>
+    <label class="row"><span class="muted">Import</span><input id="file" type="file" accept=".json,application/json"></label>
+    <select id="layout-select" title="Physical layout to display"></select>
+    <span class="spacer"></span>
+    <button id="save-project">Save project .json</button>
+    <button id="export" class="primary">Export .keymap</button>
+  </header>
+
+  <main id="app">
+    <div id="drop" class="panel">
+      <p><strong>Drop <code>dumped-keymap.json</code> here</strong> (from zmk-studio-dump.html) or a saved project .json.</p>
+      <p class="muted">Work auto-saves in this browser.</p>
+    </div>
+  </main>
+
+  <script type="module">
+    // @ts-check
+
+    // ======================= Types =======================
+    /** @typedef {{ x: number, y: number, r: number, rx: number, ry: number, width: number, height: number }} PhysKey */
+    /** @typedef {{ name: string, keys: PhysKey[] }} PhysLayout */
+    /** @typedef {{ name: string, bindings: string[] }} Layer */
+    /** @typedef {"tap" | "hold" | "dtap" | "dhold"} TdSlot */
+    /** @typedef {"tap-preferred" | "balanced" | "hold-preferred" | "tap-unless-interrupted"} Flavor */
+    /** @typedef {{ id: string, name: string, term: number, flavor: Flavor, slots: Record<TdSlot, string> }} TapDance */
+    /**
+     * @typedef {{
+     *   format: "zmk-mini-editor/1", device: string, layouts: PhysLayout[], fullLayoutIndex: number,
+     *   viewLayoutIndex: number, layers: Layer[], tapDances: TapDance[], customDts: string, rootDts: string
+     * }} Project
+     */
+    /** @typedef {{ kind: "key", pos: number | null } | { kind: "td", tdId: string, slot: TdSlot }} Target */
+    /** @typedef {{ type: "mt" | "hrm" | "sk-wrap", mod: string } | { type: "lt", layer: number } | { type: "mods", mods: string[] } | null} Pending */
+    /** @typedef {{ b: string, l: string }} Item */
+
+    const FORMAT = "zmk-mini-editor/1";
+    const STORAGE_KEY = "zmk-mini-editor:project";
+    const SLOT_LABELS = /** @type {const} */ ({ tap: "Tap", hold: "Hold", dtap: "Double-tap", dhold: "Tap → Hold" });
+    const FLAVORS = /** @type {const} */ (["tap-preferred", "balanced", "hold-preferred", "tap-unless-interrupted"]);
+
+    // ======================= Key catalog =======================
+    const kp = (/** @type {string} */ code, /** @type {string} */ label) => ({ b: `&kp ${code}`, l: label });
+    const pairs = (/** @type {[string, string][]} */ list) => list.map(([c, l]) => kp(c, l));
+
+    const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((c) => kp(c, c));
+    const NUMBERS = [..."1234567890"].map((n) => kp(`N${n}`, n));
+    const PUNCT = pairs([["MINUS", "-"], ["EQUAL", "="], ["LBKT", "["], ["RBKT", "]"], ["BSLH", "\\"], ["SEMI", ";"],
+      ["SQT", "'"], ["GRAVE", "`"], ["COMMA", ","], ["DOT", "."], ["FSLH", "/"], ["NON_US_HASH", "#~"], ["NON_US_BSLH", "\\|"]]);
+    const EDITING = pairs([["RET", "Enter"], ["ESC", "Esc"], ["BSPC", "Bksp"], ["TAB", "Tab"], ["SPACE", "Space"],
+      ["DEL", "Del"], ["INS", "Ins"], ["CAPS", "Caps"]]);
+    const MODS = pairs([["LCTRL", "LCtrl"], ["LSHFT", "LShift"], ["LALT", "LAlt"], ["LGUI", "LWin"],
+      ["RCTRL", "RCtrl"], ["RSHFT", "RShift"], ["RALT", "RAlt"], ["RGUI", "RWin"]]);
+    const JAPANESE = pairs([["LANG1", "かな"], ["LANG2", "英数"], ["INT4", "変換"], ["INT5", "無変換"], ["INT2", "Kana"], ["INT1", "ろ"], ["INT3", "¥"]]);
+    const SYMBOLS = pairs([["EXCL", "!"], ["AT", "@"], ["HASH", "#"], ["DLLR", "$"], ["PRCNT", "%"], ["CARET", "^"],
+      ["AMPS", "&"], ["STAR", "*"], ["LPAR", "("], ["RPAR", ")"], ["UNDER", "_"], ["PLUS", "+"], ["LBRC", "{"],
+      ["RBRC", "}"], ["PIPE", "|"], ["COLON", ":"], ["DQT", "\""], ["TILDE", "~"], ["LT", "<"], ["GT", ">"], ["QMARK", "?"]]);
+    const NAV = pairs([["LEFT", "←"], ["DOWN", "↓"], ["UP", "↑"], ["RIGHT", "→"], ["HOME", "Home"], ["END", "End"],
+      ["PG_UP", "PgUp"], ["PG_DN", "PgDn"]]);
+    const FKEYS = Array.from({ length: 24 }, (_, i) => kp(`F${i + 1}`, `F${i + 1}`));
+    const MISC = pairs([["PSCRN", "PrtSc"], ["SLCK", "ScrLk"], ["PAUSE_BREAK", "Pause"], ["K_APP", "Menu"]]);
+    const NUMPAD = [...Array.from({ length: 10 }, (_, i) => kp(`KP_N${i}`, `KP${i}`)),
+      ...pairs([["KP_DOT", "KP."], ["KP_PLUS", "KP+"], ["KP_MINUS", "KP-"], ["KP_MULTIPLY", "KP*"], ["KP_SLASH", "KP/"], ["KP_ENTER", "KPEnt"], ["KP_NUM", "NumLk"]])];
+    const MEDIA = pairs([["C_VOL_UP", "Vol+"], ["C_VOL_DN", "Vol−"], ["C_MUTE", "Mute"], ["C_PP", "Play/Pause"],
+      ["C_NEXT", "Next ⏭"], ["C_PREV", "Prev ⏮"], ["C_STOP", "Stop"], ["C_BRI_UP", "Bright+"], ["C_BRI_DN", "Bright−"],
+      ["C_AL_CALC", "Calc"], ["C_AC_SEARCH", "Search"], ["C_AC_HOME", "Browser Home"], ["C_AC_BACK", "Back"], ["C_AC_FORWARD", "Fwd"]]);
+    const MOUSE_MOVE = [["MOVE_UP", "Ms ↑"], ["MOVE_DOWN", "Ms ↓"], ["MOVE_LEFT", "Ms ←"], ["MOVE_RIGHT", "Ms →"]]
+      .map(([c, l]) => ({ b: `&mmv ${c}`, l }));
+    const MOUSE_SCROLL = [["SCRL_UP", "Wh ↑"], ["SCRL_DOWN", "Wh ↓"], ["SCRL_LEFT", "Wh ←"], ["SCRL_RIGHT", "Wh →"]]
+      .map(([c, l]) => ({ b: `&msc ${c}`, l }));
+    const MOUSE_BTN = [["LCLK", "Click L"], ["RCLK", "Click R"], ["MCLK", "Click M"], ["MB4", "Btn 4"], ["MB5", "Btn 5"]]
+      .map(([c, l]) => ({ b: `&mkp ${c}`, l }));
+    const BT = [
+      ...Array.from({ length: 5 }, (_, i) => ({ b: `&bt BT_SEL ${i}`, l: `BT ${i}` })),
+      { b: "&bt BT_NXT", l: "BT Next" }, { b: "&bt BT_PRV", l: "BT Prev" }, { b: "&bt BT_CLR", l: "BT Clear" },
+      { b: "&bt BT_CLR_ALL", l: "BT Clear All" },
+      { b: "&out OUT_TOG", l: "Out Toggle" }, { b: "&out OUT_USB", l: "Out USB" }, { b: "&out OUT_BLE", l: "Out BLE" },
+    ];
+    const SYSTEM = [
+      { b: "&trans", l: "▽ Trans" }, { b: "&none", l: "None" }, { b: "&caps_word", l: "Caps Word" },
+      { b: "&key_repeat", l: "Repeat" }, { b: "&gresc", l: "Grave/Esc" }, { b: "&studio_unlock", l: "Studio Unlock" },
+      { b: "&bootloader", l: "Bootloader" }, { b: "&sys_reset", l: "Reset" },
+    ];
+    const MOD_CODES = ["LCTRL", "LSHFT", "LALT", "LGUI", "RCTRL", "RSHFT", "RALT", "RGUI"];
+
+    /** binding string → short label, built from every catalog item. */
+    const LABELS = new Map(
+      [LETTERS, NUMBERS, PUNCT, EDITING, MODS, JAPANESE, SYMBOLS, NAV, FKEYS, MISC, NUMPAD, MEDIA,
+        MOUSE_MOVE, MOUSE_SCROLL, MOUSE_BTN, BT, SYSTEM].flat().map((i) => [i.b, i.l]),
+    );
+    const SHIFTED = /** @type {Record<string, string>} */ ({ N1: "!", N2: "@", N3: "#", N4: "$", N5: "%", N6: "^", N7: "&",
+      N8: "*", N9: "(", N0: ")", MINUS: "_", EQUAL: "+", LBKT: "{", RBKT: "}", BSLH: "|", SEMI: ":", SQT: "\"",
+      GRAVE: "~", COMMA: "<", DOT: ">", FSLH: "?" });
+    const MOD_SHORT = /** @type {Record<string, string>} */ ({ C: "Ctl", S: "Sft", A: "Alt", G: "Win" });
+
+    // ======================= Labels =======================
+    const tokens = (/** @type {string} */ b) => b.trim().split(/\s+/);
+
+    /** @param {string} code e.g. "A", "LS(N1)", "LC(LA(DEL))" */
+    function codeLabel(code) {
+      const wrapped = /^([LR])([CSAG])\((.+)\)$/.exec(code);
+      if (wrapped) {
+        const [, side, mod, inner] = wrapped;
+        if (side === "L" && mod === "S" && SHIFTED[inner]) return SHIFTED[inner];
+        return `${side === "R" ? "R" : ""}${MOD_SHORT[mod]}+${codeLabel(inner)}`;
+      }
+      return LABELS.get(`&kp ${code}`) ?? code;
+    }
+
+    /** @param {string} binding @returns {{ main: string, sub: string }} */
+    function bindingLabel(binding) {
+      const known = LABELS.get(binding);
+      if (known) return { main: known === "▽ Trans" ? "▽" : known === "None" ? "" : known, sub: "" };
+      const [beh, p1 = "", p2 = ""] = tokens(binding);
+      switch (beh) {
+        case "&kp": return { main: codeLabel(p1), sub: "" };
+        case "&mt": return { main: codeLabel(p2), sub: `hold ${codeLabel(p1)}` };
+        case "&hrm": return { main: codeLabel(p2), sub: `HRM ${codeLabel(p1)}` };
+        case "&lt": return { main: codeLabel(p2), sub: `hold ${layerName(Number(p1))}` };
+        case "&mo": return { main: `MO`, sub: layerName(Number(p1)) };
+        case "&tog": return { main: `TG`, sub: layerName(Number(p1)) };
+        case "&to": return { main: `TO`, sub: layerName(Number(p1)) };
+        case "&sl": return { main: `1-shot`, sub: layerName(Number(p1)) };
+        case "&sk": return { main: `1-shot`, sub: codeLabel(p1) };
+        case "&kt": return { main: `Toggle`, sub: codeLabel(p1) };
+        case "&bt": return { main: "BT", sub: [p1.replace("BT_", ""), p2].join(" ").trim() };
+        default: {
+          const td = project?.tapDances.find((t) => `&${t.id}` === beh);
+          if (td) return { main: td.name, sub: "tap-dance" };
+          return { main: binding.replace(/^&/, ""), sub: "" };
+        }
+      }
+    }
+
+    const layerName = (/** @type {number} */ i) => project?.layers[i]?.name || `L${i}`;
+
+    // ======================= Import: Studio dump → project =======================
+    /** @type {Record<string, string>} */
+    const DISPLAY_TO_REF = {
+      "Key Press": "&kp", "Mod-Tap": "&mt", "Layer-Tap": "&lt", "Momentary Layer": "&mo", "Toggle Layer": "&tog",
+      "To Layer": "&to", "Transparent": "&trans", "None": "&none", "Bluetooth": "&bt", "Output Selection": "&out",
+      "Bootloader": "&bootloader", "Reset": "&sys_reset", "Studio Unlock": "&studio_unlock", "Caps Word": "&caps_word",
+      "Key Repeat": "&key_repeat", "Sticky Key": "&sk", "Sticky Layer": "&sl", "External Power": "&ext_power",
+      "Grave/Escape": "&gresc", "Key Toggle": "&kt", "Mouse Key Press": "&mkp", "Mouse Move": "&mmv",
+      "Mouse Scroll": "&msc", "mouse_move": "&mmv", "mouse_scroll": "&msc", "Soft Off": "&soft_off",
+    };
+    const BT_CMDS = ["BT_CLR", "BT_NXT", "BT_PRV", "BT_SEL", "BT_CLR_ALL", "BT_DISC"];
+    const OUT_CMDS = ["OUT_TOG", "OUT_USB", "OUT_BLE"];
+    /** @type {Record<number, string>} */
+    const MKP_BTNS = { 1: "LCLK", 2: "RCLK", 4: "MCLK", 8: "MB4", 16: "MB5" };
+    /** @type {Record<number, string>} */
+    const HID_KEYBOARD = {};
+    /** @type {Record<number, string>} */
+    const HID_CONSUMER = {};
+    {
+      // Reverse map: HID id → ZMK code name (keyboard page 0x07, consumer page 0x0C).
+      const kb = /** @type {[number, string][]} */ ([[0x28, "RET"], [0x29, "ESC"], [0x2A, "BSPC"], [0x2B, "TAB"],
+        [0x2C, "SPACE"], [0x2D, "MINUS"], [0x2E, "EQUAL"], [0x2F, "LBKT"], [0x30, "RBKT"], [0x31, "BSLH"], [0x32, "NON_US_HASH"],
+        [0x33, "SEMI"], [0x34, "SQT"], [0x35, "GRAVE"], [0x36, "COMMA"], [0x37, "DOT"], [0x38, "FSLH"], [0x39, "CAPS"],
+        [0x46, "PSCRN"], [0x47, "SLCK"], [0x48, "PAUSE_BREAK"], [0x49, "INS"], [0x4A, "HOME"], [0x4B, "PG_UP"], [0x4C, "DEL"],
+        [0x4D, "END"], [0x4E, "PG_DN"], [0x4F, "RIGHT"], [0x50, "LEFT"], [0x51, "DOWN"], [0x52, "UP"], [0x53, "KP_NUM"],
+        [0x54, "KP_SLASH"], [0x55, "KP_MULTIPLY"], [0x56, "KP_MINUS"], [0x57, "KP_PLUS"], [0x58, "KP_ENTER"], [0x62, "KP_N0"],
+        [0x63, "KP_DOT"], [0x64, "NON_US_BSLH"], [0x65, "K_APP"], [0x87, "INT1"], [0x88, "INT2"], [0x89, "INT3"], [0x8A, "INT4"],
+        [0x8B, "INT5"], [0x90, "LANG1"], [0x91, "LANG2"], [0xE0, "LCTRL"], [0xE1, "LSHFT"], [0xE2, "LALT"], [0xE3, "LGUI"],
+        [0xE4, "RCTRL"], [0xE5, "RSHFT"], [0xE6, "RALT"], [0xE7, "RGUI"]]);
+      for (const [id, name] of kb) HID_KEYBOARD[id] = name;
+      for (let i = 0; i < 26; i++) HID_KEYBOARD[0x04 + i] = String.fromCharCode(65 + i);
+      for (let i = 0; i < 9; i++) HID_KEYBOARD[0x1E + i] = `N${i + 1}`;
+      HID_KEYBOARD[0x27] = "N0";
+      for (let i = 0; i < 12; i++) HID_KEYBOARD[0x3A + i] = `F${i + 1}`;
+      for (let i = 0; i < 12; i++) HID_KEYBOARD[0x68 + i] = `F${i + 13}`;
+      for (let i = 0; i < 9; i++) HID_KEYBOARD[0x59 + i] = `KP_N${i + 1}`;
+      const cc = /** @type {[number, string][]} */ ([[0x6F, "C_BRI_UP"], [0x70, "C_BRI_DN"], [0xB5, "C_NEXT"], [0xB6, "C_PREV"],
+        [0xB7, "C_STOP"], [0xCD, "C_PP"], [0xE2, "C_MUTE"], [0xE9, "C_VOL_UP"], [0xEA, "C_VOL_DN"], [0x192, "C_AL_CALC"],
+        [0x221, "C_AC_SEARCH"], [0x223, "C_AC_HOME"], [0x224, "C_AC_BACK"], [0x225, "C_AC_FORWARD"]]);
+      for (const [id, name] of cc) HID_CONSUMER[id] = name;
+    }
+    const MOD_BITS = /** @type {[number, string][]} */ ([[0x01, "LC"], [0x02, "LS"], [0x04, "LA"], [0x08, "LG"],
+      [0x10, "RC"], [0x20, "RS"], [0x40, "RA"], [0x80, "RG"]]);
+
+    /** @param {number} v encoded as (implicitMods << 24) | (page << 16) | id */
+    function decodeHid(v) {
+      const mods = (v >>> 24) & 0xFF, page = (v >>> 16) & 0xFF, id = v & 0xFFFF;
+      let name = (page === 0x07 ? HID_KEYBOARD[id] : page === 0x0C ? HID_CONSUMER[id] : undefined)
+        ?? `0x${(v & 0xFFFFFF).toString(16)}`;
+      for (const [bit, fn] of MOD_BITS) if (mods & bit) name = `${fn}(${name})`;
+      return name;
+    }
+
+    /**
+     * @typedef {{ name: string, nil?: object, hidUsage?: object, layerId?: object, constant?: number, range?: object }} ParamDesc
+     * @typedef {{ id: number, displayName: string, metadata: { param1: ParamDesc[], param2: ParamDesc[] }[] }} DumpBehavior
+     * @typedef {{ behaviorId: number, param1: number, param2: number }} DumpBinding
+     */
+
+    /** @param {DumpBinding} raw @param {Map<number, DumpBehavior>} behaviors @param {Map<number, number>} layerIdToIndex */
+    function bindingFromDump(raw, behaviors, layerIdToIndex) {
+      const beh = behaviors.get(raw.behaviorId);
+      const ref = beh && DISPLAY_TO_REF[beh.displayName];
+      if (!beh || !ref) return `&none /* ${beh?.displayName ?? `behavior#${raw.behaviorId}`} ${raw.param1} ${raw.param2} */`;
+      if (ref === "&bt") {
+        const cmd = BT_CMDS[raw.param1] ?? String(raw.param1);
+        return cmd === "BT_SEL" || cmd === "BT_DISC" ? `&bt ${cmd} ${raw.param2}` : `&bt ${cmd}`;
+      }
+      if (ref === "&out") return `&out ${OUT_CMDS[raw.param1] ?? raw.param1}`;
+      if (ref === "&mkp") return `&mkp ${MKP_BTNS[raw.param1] ?? raw.param1}`;
+      if (ref === "&mmv" || ref === "&msc") return `${ref} 0x${raw.param1.toString(16)}`;
+
+      const kindOf = (/** @type {"param1" | "param2"} */ slot) => {
+        const descs = beh.metadata.flatMap((m) => m[slot]);
+        if (!descs.some((d) => d.nil === undefined)) return "none";
+        if (descs.some((d) => d.hidUsage)) return "hid";
+        if (descs.some((d) => d.layerId)) return "layer";
+        return "number";
+      };
+      const parts = [ref];
+      for (const slot of /** @type {const} */ (["param1", "param2"])) {
+        const kind = kindOf(slot);
+        const v = raw[slot];
+        if (kind === "hid") parts.push(decodeHid(v));
+        else if (kind === "layer") parts.push(String(layerIdToIndex.get(v) ?? v));
+        else if (kind === "number") parts.push(String(v));
+      }
+      return parts.join(" ");
+    }
+
+    /** @param {unknown} data @returns {Project} */
+    function projectFromJson(data) {
+      const d = /** @type {Record<string, unknown>} */ (data);
+      if (d.format === FORMAT) return { rootDts: "", .../** @type {Project} */ (data) };
+      const dump = /** @type {{ device?: string, behaviors: DumpBehavior[], keymap: { layers: { id: number, name: string, bindings: DumpBinding[] }[] }, physicalLayouts: { activeLayoutIndex: number, layouts: PhysLayout[] } }} */ (data);
+      if (!dump.keymap?.layers || !dump.behaviors || !dump.physicalLayouts) throw new Error("Not a Studio dump or editor project.");
+
+      const behaviors = new Map(dump.behaviors.map((b) => [b.id, b]));
+      const layerIdToIndex = new Map(dump.keymap.layers.map((l, i) => [l.id, i]));
+      const keyCount = dump.keymap.layers[0]?.bindings.length ?? 0;
+      const layouts = dump.physicalLayouts.layouts;
+      const fullLayoutIndex = layouts.findIndex((l) => l.keys.length === keyCount);
+      if (fullLayoutIndex < 0) throw new Error(`No physical layout has ${keyCount} keys.`);
+
+      // Default view: smallest layout that maps cleanly onto the full one (e.g. your S board).
+      const mappable = layouts.map((l, i) => ({ i, n: l.keys.length, ok: mapLayout(l, layouts[fullLayoutIndex]) !== null }))
+        .filter((x) => x.ok).sort((a, b) => a.n - b.n);
+
+      return {
+        format: FORMAT,
+        device: dump.device ?? "keyboard",
+        layouts,
+        fullLayoutIndex,
+        viewLayoutIndex: mappable[0]?.i ?? fullLayoutIndex,
+        layers: dump.keymap.layers.map((l, i) => ({
+          name: l.name || ["Base", "Lower", "Raise", "Adjust"][i] || `Layer ${i}`,
+          bindings: l.bindings.map((b) => bindingFromDump(b, behaviors, layerIdToIndex)),
+        })),
+        tapDances: [],
+        customDts: "",
+        rootDts: "",
+      };
+    }
+
+    // ======================= Layout mapping =======================
+    /**
+     * Find which full-layout position each key of a smaller layout corresponds to,
+     * by searching for a single (dx, dy) translation that lines every key up.
+     * @param {PhysLayout} view @param {PhysLayout} full @returns {number[] | null}
+     */
+    function mapLayout(view, full) {
+      if (view === full || view.keys.length === full.keys.length) return view.keys.map((_, i) => i);
+      const first = view.keys[0];
+      for (const candidate of full.keys) {
+        const dx = candidate.x - first.x, dy = candidate.y - first.y;
+        const map = view.keys.map((k) => full.keys.findIndex((f) => f.x === k.x + dx && f.y === k.y + dy && f.r === k.r));
+        if (map.every((i) => i >= 0) && new Set(map).size === map.length) return map;
+      }
+      return null;
+    }
+
+    // ======================= Export =======================
+    const HRM_DTS = `        hrm: home_row_mod {
+            compatible = "zmk,behavior-hold-tap";
+            display-name = "Home Row Mod";
+            #binding-cells = <2>;
+            flavor = "balanced";
+            tapping-term-ms = <200>;
+            quick-tap-ms = <175>;
+            require-prior-idle-ms = <150>;
+            bindings = <&kp>, <&kp>;
+        };`;
+
+    /** @param {TapDance} td @returns {string} */
+    function tapDanceDts(td) {
+      /** @type {[string, string][]} */
+      const levels = [[td.slots.tap, td.slots.hold], [td.slots.dtap, td.slots.dhold]];
+      while (levels.length > 0 && !levels[levels.length - 1][0] && !levels[levels.length - 1][1]) levels.pop();
+      if (levels.length === 0) return `        // ${td.id}: empty tap-dance skipped`;
+
+      /** @type {string[]} */ const nodes = [];
+      /** @type {string[]} */ const entries = [];
+      levels.forEach(([tap, hold], i) => {
+        const tapBinding = tap || "&none";
+        if (!hold) { entries.push(`<${tapBinding}>`); return; }
+        const ht = `${td.id}_ht${i + 1}`;
+        const [holdBeh, holdParam = "0"] = tokens(hold);
+        const [tapBeh, tapParam = "0"] = tokens(tapBinding);
+        nodes.push(`        ${ht}: ${ht} {
+            compatible = "zmk,behavior-hold-tap";
+            #binding-cells = <2>;
+            flavor = "${td.flavor}";
+            tapping-term-ms = <${td.term}>;
+            bindings = <${holdBeh}>, <${tapBeh}>;
+        };`);
+        entries.push(`<&${ht} ${holdParam} ${tapParam}>`);
+      });
+      nodes.push(`        ${td.id}: ${td.id} {
+            compatible = "zmk,behavior-tap-dance";
+            display-name = "${td.name.replaceAll('"', "'")}";
+            #binding-cells = <0>;
+            tapping-term-ms = <${td.term}>;
+            bindings = ${entries.join(", ")};
+        };`);
+      return nodes.join("\n\n");
+    }
+
+    /** Indent every non-empty line (keeps blank lines free of trailing spaces). */
+    const indent = (/** @type {string} */ text, /** @type {string} */ pad) =>
+      text.split("\n").map((l) => (l.trim() ? `${pad}${l}` : "")).join("\n");
+
+    /** @param {Project} p */
+    function exportKeymap(p) {
+      const full = p.layouts[p.fullLayoutIndex];
+      const all = p.layers.flatMap((l) => l.bindings);
+      const behaviorBlocks = [
+        ...(all.some((b) => b.startsWith("&hrm ")) ? [HRM_DTS] : []),
+        ...p.tapDances.map(tapDanceDts),
+        ...(p.customDts.trim() ? [indent(p.customDts.trim(), "        ")] : []),
+      ];
+
+      const rootDts = (p.rootDts ?? "").trim();
+      const rootBlock = rootDts ? `${indent(rootDts, "    ")}\n\n` : "";
+
+      const layerBlocks = p.layers.map((layer, i) => {
+        /** @type {string[][]} */
+        const rows = [[]];
+        layer.bindings.forEach((b, k) => {
+          if (k > 0 && full.keys[k].x < full.keys[k - 1].x) rows.push([]);
+          rows[rows.length - 1].push(b);
+        });
+        const width = Math.max(...layer.bindings.map((b) => b.length));
+        const body = rows.map((r) => `                ${r.map((b) => b.padEnd(width)).join("  ").trimEnd()}`).join("\n");
+        return `        layer_${i} {
+            display-name = "${layer.name.replaceAll('"', "'")}";
+            bindings = <
+${body}
+            >;
+        };`;
+      });
+
+      return `/*
+ * Generated by ZMK Keymap Editor for "${p.device}" on ${new Date().toISOString()}
+ * Physical layout: ${full.name} (${full.keys.length} positions)
+ */
+
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/keys.h>
+#include <dt-bindings/zmk/bt.h>
+#include <dt-bindings/zmk/outputs.h>
+#include <dt-bindings/zmk/pointing.h>
+
+/ {
+${behaviorBlocks.length ? `    behaviors {\n${behaviorBlocks.join("\n\n")}\n    };\n\n` : ""}${rootBlock}    keymap {
+        compatible = "zmk,keymap";
+
+${layerBlocks.join("\n\n")}
+    };
+};
+`;
+    }
+
+    // ======================= State =======================
+    /** @returns {Project | null} */
+    function loadSaved() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? projectFromJson(JSON.parse(raw)) : null;
+      } catch { return null; }
+    }
+    function persist() {
+      try { if (project) localStorage.setItem(STORAGE_KEY, JSON.stringify(project)); } catch { /* storage unavailable */ }
+    }
+
+    /** @type {Project | null} */
+    let project = loadSaved();
+    const ui = {
+      layer: 0,
+      /** @type {Target} */ target: { kind: "key", pos: null },
+      tab: "basic",
+      /** Palette tab inside the tap-dance slot picker. */
+      slotTab: "basic",
+      /** @type {Pending} */ pending: null,
+      /** Last key clicked, so "Assign to selected key" still works while a tap-dance slot is targeted. */
+      /** @type {number | null} */ lastKeyPos: null,
+      message: "",
+    };
+
+    function commit() { persist(); render(); }
+    function flash(/** @type {string} */ msg) { ui.message = msg; render(); }
+
+    /** Visible positions (full-layout indices) in the current view's key order. */
+    function viewMap() {
+      if (!project) return [];
+      const view = project.layouts[project.viewLayoutIndex];
+      return mapLayout(view, project.layouts[project.fullLayoutIndex]) ?? view.keys.map((_, i) => i);
+    }
+
+    /** Wrap a picked binding with whatever builder is pending (mod-tap, layer-tap, ...). @returns {string | null} */
+    function applyPending(/** @type {string} */ binding) {
+      const p = ui.pending;
+      if (!p) return binding;
+      if (!binding.startsWith("&kp ")) { flash("That builder needs a normal key (&kp) — pick one from Basic/Symbols/Nav."); return null; }
+      const code = binding.slice(4);
+      ui.pending = null;
+      switch (p.type) {
+        case "mt": return `&mt ${p.mod} ${code}`;
+        case "hrm": return `&hrm ${p.mod} ${code}`;
+        case "lt": return `&lt ${p.layer} ${code}`;
+        case "mods": return `&kp ${p.mods.reduceRight((inner, m) => `${m}(${inner})`, code)}`;
+        default: return binding;
+      }
+    }
+
+    /** Assign a binding to whatever is targeted (a key, or a tap-dance slot). */
+    function pick(/** @type {string} */ raw) {
+      if (!project) return;
+      const binding = applyPending(raw);
+      if (binding === null) return;
+      ui.message = "";
+      const t = ui.target;
+      if (t.kind === "td") {
+        if (tokens(binding).length > 2) { flash("Tap-dance slots take simple actions only (one parameter: &kp X, &mo 1, &mkp LCLK…)."); return; }
+        const td = project.tapDances.find((x) => x.id === t.tdId);
+        if (td) td.slots[t.slot] = binding;
+        commit();
+        return;
+      }
+      if (t.pos === null) { flash("Click a key on the board first."); return; }
+      project.layers[ui.layer].bindings[t.pos] = binding;
+      const order = viewMap();
+      const next = order[order.indexOf(t.pos) + 1];
+      ui.target = { kind: "key", pos: next ?? t.pos };   // auto-advance like Vial
+      commit();
+    }
+
+    // ======================= DOM helpers =======================
+    /**
+     * @param {string} tag
+     * @param {Record<string, unknown>} [props]
+     * @param {...(Node | string | null | undefined | false)} children
+     * @returns {HTMLElement}
+     */
+    function h(tag, props = {}, ...children) {
+      const el = document.createElement(tag);
+      for (const [k, v] of Object.entries(props)) {
+        if (v === undefined || v === null || v === false) continue;
+        if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), /** @type {EventListener} */ (v));
+        else if (k === "class") el.className = String(v);
+        else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+        else if (k in el) /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (el))[k] = v;
+        else el.setAttribute(k, String(v));
+      }
+      el.append(.../** @type {(Node | string)[]} */ (children.filter((c) => c !== null && c !== undefined && c !== false)));
+      return el;
+    }
+    const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+    const itemButton = (/** @type {Item} */ i) => h("button", { title: i.b, onclick: () => pick(i.b) }, i.l);
+    const section = (/** @type {string} */ title, /** @type {Item[]} */ items) =>
+      h("div", {}, h("div", { class: "section-title" }, title), h("div", { class: "grid" }, ...items.map(itemButton)));
+
+    // ======================= Render =======================
+    function render() {
+      const app = $("app");
+      if (!project) return;
+      const p = project;
+      ui.layer = Math.min(ui.layer, p.layers.length - 1);
+      if (ui.target.kind === "key" && ui.target.pos !== null) ui.lastKeyPos = ui.target.pos;
+      app.replaceChildren(
+        renderLayerBar(p),
+        h("div", { class: "banner" }, pendingText() || ui.message),
+        renderBoard(p),
+        renderInspector(p),
+        renderPalette(p),
+      );
+      renderLayoutSelect(p);
+    }
+
+    function pendingText() {
+      const p = ui.pending;
+      if (!p) return ui.target.kind === "td" ? `Editing a tap-dance slot → pick an action in the picker under the slot. Click a board key to go back.` : "";
+      const what = p.type === "lt" ? `Layer-Tap (hold ${layerName(p.layer)})`
+        : p.type === "mods" ? `Key with ${p.mods.join("+")}`
+        : `${p.type === "hrm" ? "Home-row mod" : "Mod-Tap"} (hold ${codeLabel(p.mod)})`;
+      return `${what}: now pick the TAP key from Basic / Symbols / Nav.`;
+    }
+
+    /** @param {Project} p */
+    function renderLayerBar(p) {
+      return h("div", { class: "panel row" },
+        ...p.layers.map((l, i) => h("button", {
+          class: i === ui.layer ? "active primary" : "",
+          onclick: () => { ui.layer = i; render(); },
+        }, `${i}: ${l.name}`)),
+        h("span", { class: "spacer" }),
+        h("input", {
+          type: "text", value: p.layers[ui.layer].name, title: "Rename layer", size: 12,
+          onchange: (/** @type {Event} */ e) => { p.layers[ui.layer].name = /** @type {HTMLInputElement} */ (e.target).value; commit(); },
+        }),
+        h("button", {
+          onclick: () => { p.layers.push({ name: `Layer ${p.layers.length}`, bindings: p.layers[0].bindings.map(() => "&trans") }); ui.layer = p.layers.length - 1; commit(); },
+        }, "+ Layer"),
+        h("button", {
+          disabled: p.layers.length <= 1,
+          onclick: () => { if (confirm(`Delete last layer "${p.layers[p.layers.length - 1].name}"?`)) { p.layers.pop(); commit(); } },
+        }, "− Last layer"),
+      );
+    }
+
+    /** @param {Project} p */
+    function renderBoard(p) {
+      const view = p.layouts[p.viewLayoutIndex];
+      const map = viewMap();
+      const maxX = Math.max(...view.keys.map((k) => k.x + k.width));
+      const maxY = Math.max(...view.keys.map((k) => k.y + k.height));
+      const available = Math.min(window.innerWidth - 64, 1150);
+      const s = Math.min(0.62, available / maxX);   // px per layout unit (100 units = 1u key)
+      const bindings = p.layers[ui.layer].bindings;
+
+      const board = h("div", { id: "board", style: { width: `${maxX * s}px`, height: `${maxY * s + 30}px` } });
+      view.keys.forEach((k, i) => {
+        const pos = map[i];
+        const binding = bindings[pos] ?? "&none";
+        const { main, sub } = bindingLabel(binding);
+        const hasPivot = k.rx !== 0 || k.ry !== 0;
+        const el = h("div", {
+          class: ["key",
+            ui.target.kind === "key" && ui.target.pos === pos ? "selected" : "",
+            binding === "&trans" ? "is-trans" : "",
+            binding === "&none" ? "is-none" : ""].join(" "),
+          title: `#${pos}  ${binding}`,
+          style: {
+            left: `${k.x * s}px`, top: `${k.y * s}px`,
+            width: `${k.width * s - 4}px`, height: `${k.height * s - 4}px`,
+            transform: k.r ? `rotate(${k.r / 100}deg)` : "",
+            transformOrigin: hasPivot ? `${(k.rx - k.x) * s}px ${(k.ry - k.y) * s}px` : "center",
+          },
+          onclick: () => { ui.target = { kind: "key", pos }; ui.message = ""; render(); },
+        }, h("span", { class: "main" }, main), sub ? h("span", { class: "sub" }, sub) : null);
+        board.append(el);
+      });
+      return h("div", { class: "panel" }, board);
+    }
+
+    /** @param {Project} p */
+    function renderInspector(p) {
+      const t = ui.target;
+      if (t.kind !== "key" || t.pos === null) {
+        return h("div", { class: "panel muted" }, "Click a key, then pick an action below. Selection auto-advances.");
+      }
+      const pos = t.pos;
+      const current = p.layers[ui.layer].bindings[pos];
+      return h("div", { class: "panel row" },
+        h("strong", {}, `Key #${pos}`),
+        h("span", { class: "muted" }, `on ${p.layers[ui.layer].name}`),
+        h("input", {
+          type: "text", class: "mono", value: current, size: 40, title: "Raw binding — edit and press Enter",
+          onkeydown: (/** @type {KeyboardEvent} */ e) => {
+            if (e.key !== "Enter") return;
+            const v = /** @type {HTMLInputElement} */ (e.target).value.trim();
+            if (!v.startsWith("&")) { flash("Bindings start with & (e.g. &kp A)."); return; }
+            p.layers[ui.layer].bindings[pos] = v; commit();
+          },
+        }),
+        h("button", { onclick: () => pick("&trans") }, "▽ Trans"),
+        h("button", { onclick: () => pick("&none") }, "None"),
+      );
+    }
+
+    /** @param {Project} p */
+    const TABS = /** @type {const} */ ([["basic", "Basic"], ["symbols", "Symbols"], ["nav", "Nav / F-keys"],
+      ["media", "Media"], ["mouse", "Mouse"], ["layers", "Layers"], ["holdtap", "Mod-Tap / Layer-Tap"],
+      ["td", "Tap Dance"], ["system", "System / BT"], ["custom", "Custom"]]);
+    /** Tabs whose actions fit a tap-dance slot (one parameter max). */
+    const SLOT_TABS = TABS.filter(([id]) => !["holdtap", "td", "custom"].includes(id));
+
+    /** @param {Project} p @param {string} tabId @returns {(HTMLElement | null)[]} */
+    function tabContent(p, tabId) {
+      switch (tabId) {
+        case "basic": return [section("Letters", LETTERS), section("Numbers", NUMBERS), section("Punctuation", PUNCT),
+          section("Editing", EDITING), section("Modifiers", MODS), section("Japanese", JAPANESE)];
+        case "symbols": return [section("Shifted symbols", SYMBOLS), renderModWrap()];
+        case "nav": return [section("Navigation", NAV), section("Function keys", FKEYS), section("Other", MISC), section("Numpad", NUMPAD)];
+        case "media": return [section("Media / consumer", MEDIA)];
+        case "mouse": return [section("Move", MOUSE_MOVE), section("Scroll", MOUSE_SCROLL), section("Buttons", MOUSE_BTN)];
+        case "layers": {
+          const per = (/** @type {string} */ ref, /** @type {string} */ title) =>
+            section(title, p.layers.map((l, i) => ({ b: `${ref} ${i}`, l: `${i}: ${l.name}` })));
+          return [per("&mo", "Momentary (hold)"), per("&tog", "Toggle"), per("&to", "Switch to"), per("&sl", "One-shot layer")];
+        }
+        case "holdtap": return renderHoldTapBuilders(p);
+        case "td": return renderTapDances(p);
+        case "system": return [section("Basics", SYSTEM), section("Bluetooth / output", BT)];
+        case "custom": return renderCustom(p);
+        default: return [];
+      }
+    }
+
+    /**
+     * @param {readonly (readonly [string, string])[]} tabs
+     * @param {string} current
+     * @param {(id: string) => void} onSelect
+     */
+    const tabBar = (tabs, current, onSelect) => h("div", { class: "tabs" }, ...tabs.map(([id, label]) =>
+      h("button", { class: current === id ? "active primary" : "", onclick: () => onSelect(id) }, label)));
+
+    /** @param {Project} p */
+    function renderPalette(p) {
+      return h("div", { class: "panel" },
+        tabBar(TABS, ui.tab, (id) => { ui.tab = id; render(); }),
+        ...tabContent(p, ui.tab),
+      );
+    }
+
+    /** Inline picker shown directly under the active tap-dance slot. @param {Project} p */
+    function renderSlotPicker(p) {
+      return h("div", { class: "slot-picker" },
+        tabBar(SLOT_TABS, ui.slotTab, (id) => { ui.slotTab = id; render(); }),
+        ...tabContent(p, ui.slotTab),
+      );
+    }
+
+    function renderModWrap() {
+      const selected = ui.pending?.type === "mods" ? ui.pending.mods : [];
+      const wraps = /** @type {[string, string][]} */ ([["LC", "Ctrl"], ["LS", "Shift"], ["LA", "Alt"], ["LG", "Win"], ["RA", "AltGr"]]);
+      return h("div", {},
+        h("div", { class: "section-title" }, "Key + modifiers (e.g. Ctrl+Shift+T) — toggle mods, then pick a key"),
+        h("div", { class: "grid" }, ...wraps.map(([fn, label]) => h("button", {
+          class: selected.includes(fn) ? "active primary" : "",
+          onclick: () => {
+            const mods = selected.includes(fn) ? selected.filter((m) => m !== fn) : [...selected, fn];
+            ui.pending = mods.length ? { type: "mods", mods } : null;
+            render();
+          },
+        }, label))),
+      );
+    }
+
+    /** @param {Project} p */
+    function renderHoldTapBuilders(p) {
+      const isPending = (/** @type {Pending} */ x) => JSON.stringify(ui.pending) === JSON.stringify(x);
+      const modButtons = (/** @type {"mt" | "hrm"} */ type) => MOD_CODES.map((mod) => h("button", {
+        class: isPending({ type, mod }) ? "active primary" : "",
+        onclick: () => { ui.pending = isPending({ type, mod }) ? null : { type, mod }; render(); },
+      }, codeLabel(mod)));
+      return [
+        h("p", { class: "muted" }, "Choose what happens on HOLD, then pick the TAP key from Basic / Symbols / Nav."),
+        h("div", { class: "section-title" }, "Mod-Tap  (&mt — built-in, hold-preferred)"),
+        h("div", { class: "grid" }, ...modButtons("mt")),
+        h("div", { class: "section-title" }, "Home-row mod  (&hrm — balanced + typing-streak guard, defined on export)"),
+        h("div", { class: "grid" }, ...modButtons("hrm")),
+        h("div", { class: "section-title" }, "Layer-Tap  (&lt — hold = layer)"),
+        h("div", { class: "grid" }, ...p.layers.map((l, i) => h("button", {
+          class: isPending({ type: "lt", layer: i }) ? "active primary" : "",
+          onclick: () => { ui.pending = isPending({ type: "lt", layer: i }) ? null : { type: "lt", layer: i }; render(); },
+        }, `${i}: ${l.name}`))),
+        section("One-shot modifier (&sk)", MOD_CODES.map((m) => ({ b: `&sk ${m}`, l: `1-shot ${codeLabel(m)}` }))),
+        ui.pending ? h("p", {}, h("button", { onclick: () => { ui.pending = null; render(); } }, "Cancel builder")) : null,
+      ];
+    }
+
+    /** @param {Project} p */
+    function renderTapDances(p) {
+      const slugs = new Set(p.tapDances.map((t) => t.id));
+      const newTd = () => {
+        let n = p.tapDances.length + 1;
+        while (slugs.has(`td_${n}`)) n++;
+        /** @type {TapDance} */
+        const td = { id: `td_${n}`, name: `TD ${n}`, term: 200, flavor: "tap-preferred", slots: { tap: "", hold: "", dtap: "", dhold: "" } };
+        p.tapDances.push(td);
+        ui.target = { kind: "td", tdId: td.id, slot: "tap" };
+        commit();
+      };
+
+      const cards = p.tapDances.map((td) => {
+        const editing = ui.target.kind === "td" && ui.target.tdId === td.id;
+        const slotRow = (/** @type {TdSlot} */ slot) => {
+          const active = editing && ui.target.kind === "td" && ui.target.slot === slot;
+          const value = td.slots[slot];
+          const row = h("div", { class: "slot" },
+            h("span", {}, SLOT_LABELS[slot]),
+            h("button", {
+              class: `target ${active ? "active primary" : ""}`,
+              onclick: () => { ui.target = { kind: "td", tdId: td.id, slot }; ui.pending = null; render(); },
+            }, value ? `${bindingLabel(value).main}  ·  ${value}` : active ? "↓ pick an action below" : "(empty — click to set)"),
+            h("button", { title: "Clear", onclick: () => { td.slots[slot] = ""; commit(); } }, "×"),
+          );
+          return active ? h("div", {}, row, renderSlotPicker(p)) : row;
+        };
+        return h("div", { class: `td-card ${editing ? "editing" : ""}` },
+          h("div", { class: "row" },
+            h("input", { type: "text", value: td.name, size: 16, title: "Name (shown on key + in Studio)",
+              onchange: (/** @type {Event} */ e) => { td.name = /** @type {HTMLInputElement} */ (e.target).value || td.id; commit(); } }),
+            h("code", {}, `&${td.id}`),
+            h("label", { class: "row" }, "term ms",
+              h("input", { type: "number", value: td.term, min: 100, max: 500, step: 10, style: { width: "5rem" },
+                onchange: (/** @type {Event} */ e) => { td.term = Number(/** @type {HTMLInputElement} */ (e.target).value) || 200; commit(); } })),
+            h("select", {
+              title: "Hold-tap flavor",
+              onchange: (/** @type {Event} */ e) => { td.flavor = /** @type {Flavor} */ (/** @type {HTMLSelectElement} */ (e.target).value); commit(); },
+            }, ...FLAVORS.map((f) => h("option", { value: f, selected: f === td.flavor }, f))),
+            h("span", { class: "spacer" }),
+            h("button", {
+              class: "primary",
+              disabled: ui.lastKeyPos === null,
+              onclick: () => {
+                const pos = ui.target.kind === "key" ? ui.target.pos : ui.lastKeyPos;
+                if (pos === null) { flash("Select a key on the board first."); return; }
+                p.layers[ui.layer].bindings[pos] = `&${td.id}`;
+                ui.target = { kind: "key", pos };
+                commit();
+              },
+            }, "Assign to selected key"),
+            h("button", {
+              onclick: () => {
+                if (!confirm(`Delete ${td.name}? Keys using it become &none.`)) return;
+                p.layers.forEach((l) => { l.bindings = l.bindings.map((b) => (b === `&${td.id}` ? "&none" : b)); });
+                p.tapDances = p.tapDances.filter((x) => x !== td);
+                ui.target = { kind: "key", pos: ui.lastKeyPos };
+                commit();
+              },
+            }, "Delete"),
+          ),
+          slotRow("tap"), slotRow("hold"), slotRow("dtap"), slotRow("dhold"),
+        );
+      });
+
+      return [
+        h("p", { class: "muted" }, "One key, up to four actions. Click a slot, then pick an action from any tab. ",
+          "Single taps wait for the term to expire, so keep tap-dances off fast-typing letters."),
+        ...cards,
+        h("button", { class: "primary", onclick: newTd }, "+ New tap-dance"),
+      ];
+    }
+
+    /** @param {Project} p */
+    function renderCustom(p) {
+      return [
+        h("div", { class: "section-title" }, "Inside behaviors { } — macros, custom hold-taps"),
+        h("p", { class: "muted" }, "Raw devicetree pasted into the exported ", h("code", {}, "behaviors { }"),
+          " block — for macros, combos-style behaviors, custom hold-taps. Reference them via the raw binding box above (e.g. ",
+          h("code", {}, "&my_macro"), ")."),
+        h("textarea", {
+          class: "mono", value: p.customDts, spellcheck: false,
+          placeholder: "my_macro: my_macro {\n    compatible = \"zmk,behavior-macro\";\n    #binding-cells = <0>;\n    bindings = <&kp H &kp I>;\n};",
+          onchange: (/** @type {Event} */ e) => { p.customDts = /** @type {HTMLTextAreaElement} */ (e.target).value; commit(); },
+        }),
+        h("div", { class: "section-title" }, "Root level — combos { }, conditional-layers { }, etc."),
+        h("textarea", {
+          class: "mono", value: p.rootDts ?? "", spellcheck: false,
+          placeholder: "combos {\n    compatible = \"zmk,combos\";\n\n    bt_clear {\n        bindings = <&bt BT_CLR>;\n        key-positions = <28 29>;\n        layers = <2>;\n    };\n};",
+          onchange: (/** @type {Event} */ e) => { p.rootDts = /** @type {HTMLTextAreaElement} */ (e.target).value; commit(); },
+        }),
+      ];
+    }
+
+    /** @param {Project} p */
+    function renderLayoutSelect(p) {
+      const sel = /** @type {HTMLSelectElement} */ ($("layout-select"));
+      const full = p.layouts[p.fullLayoutIndex];
+      sel.replaceChildren(...p.layouts.map((l, i) => h("option", {
+        value: String(i), selected: i === p.viewLayoutIndex, disabled: mapLayout(l, full) === null,
+      }, `${l.name} (${l.keys.length} keys)`)));
+    }
+
+    // ======================= Wiring =======================
+    /** @param {string} name @param {string} text */
+    function download(name, text) {
+      const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: name });
+      /** @type {HTMLAnchorElement} */ (a).click();
+      setTimeout(() => URL.revokeObjectURL(/** @type {HTMLAnchorElement} */ (a).href), 1000);
+    }
+
+    async function importFile(/** @type {File} */ file) {
+      try {
+        project = projectFromJson(JSON.parse(await file.text()));
+        ui.layer = 0; ui.target = { kind: "key", pos: null }; ui.pending = null; ui.message = "";
+        commit();
+      } catch (e) {
+        alert(`Import failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+
+    $("file").addEventListener("change", (e) => {
+      const f = /** @type {HTMLInputElement} */ (e.target).files?.[0];
+      if (f) void importFile(f);
+    });
+    document.addEventListener("dragover", (e) => { e.preventDefault(); document.getElementById("drop")?.classList.add("over"); });
+    document.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files[0];
+      if (f) void importFile(f);
+    });
+    $("layout-select").addEventListener("change", (e) => {
+      if (!project) return;
+      project.viewLayoutIndex = Number(/** @type {HTMLSelectElement} */ (e.target).value);
+      commit();
+    });
+    $("export").addEventListener("click", () => {
+      if (!project) { alert("Import a dump first."); return; }
+      download(`${project.device}.keymap`, exportKeymap(project));
+    });
+    $("save-project").addEventListener("click", () => {
+      if (!project) return;
+      download(`${project.device}-editor-project.json`, JSON.stringify(project, null, 2));
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { ui.pending = null; ui.message = ""; render(); }
+    });
+    let resizeTimer = 0;
+    window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = window.setTimeout(render, 150); });
+
+    render();
+  </script>
+</body>
+</html>
