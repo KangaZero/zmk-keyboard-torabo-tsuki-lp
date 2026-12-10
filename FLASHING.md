@@ -3,8 +3,8 @@
 Custom keymap firmware for **torabo-tsuki LP (S)**, trackball on the **left**.
 
 Built by GitHub Actions run
-[48479631101](https://github.com/KangaZero/zmk-keyboard-torabo-tsuki-lp/actions/runs/48479631101)
-from commit `ee99993`.
+[48485724636](https://github.com/KangaZero/zmk-keyboard-torabo-tsuki-lp/actions/runs/48485724636)
+from commit `52091b2`.
 
 | File | Flash to |
 |---|---|
