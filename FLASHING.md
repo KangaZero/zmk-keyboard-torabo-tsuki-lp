@@ -3,8 +3,8 @@
 Firmware for **torabo-tsuki LP (S)**, trackball on the **left**.
 
 Built by GitHub Actions run
-[48485724636](https://github.com/KangaZero/zmk-keyboard-torabo-tsuki-lp/actions/runs/48485724636)
-from commit `52091b2`.
+[48526945587](https://github.com/KangaZero/zmk-keyboard-torabo-tsuki-lp/actions/runs/48526945587)
+from commit `c7ae77e`.
 
 ## TL;DR
 
