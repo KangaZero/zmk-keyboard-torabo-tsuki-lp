@@ -2,10 +2,13 @@ name: Build ZMK firmware
 on:
   push:
     # Firmware only depends on config/, boards/, snippets/, src/ etc. — skip rebuilds
-    # for the web editor, committed firmware artifacts and docs.
+    # for the web editor, committed firmware artifacts, docs and the Nix flashing helper.
     paths-ignore:
       - "tools/**"
       - "firmware/**"
+      - "scripts/**"
+      - "flake.nix"
+      - "flake.lock"
       - "**.md"
       - ".github/workflows/pages.yml"
   pull_request:

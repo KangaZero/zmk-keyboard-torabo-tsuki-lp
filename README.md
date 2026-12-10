@@ -96,18 +96,20 @@ hand or with the [web editor](https://kangazero.github.io/zmk-keyboard-torabo-ts
 
 ## Quick start
 
+Flash the latest firmware — no clone needed (Nix with flakes):
+
 ```bash
-git clone https://github.com/KangaZero/zmk-keyboard-torabo-tsuki-lp
-cd zmk-keyboard-torabo-tsuki-lp
+nix run github:KangaZero/zmk-keyboard-torabo-tsuki-lp -- left
 ```
 
-1. Switch a half **OFF**, plug in USB → a `BLEMICROPRO` drive appears.
-2. Copy the matching file from [`firmware/`](firmware/):
-   - left (trackball): `torabo_tsuki_lp_left_central.uf2`
-   - right: `torabo_tsuki_lp_right_peripheral.uf2`
-3. Unplug, switch **ON**. Then ZMK Studio → **Restore Stock Settings**.
+1. Run the command.
+2. Slide the **left** half's switch **OFF**, plug in USB.
+3. Wait for `done`, unplug, switch **ON**.
+4. ZMK Studio → **Restore Stock Settings** (once, after flashing).
 
-Full walkthrough (macOS Terminal helper included): **[FLASHING.md](FLASHING.md)**.
+Use `-- right` for the right half (only needed after ZMK or board updates).
+No Nix? Drag the file from [`firmware/`](firmware/) onto the `BLEMICROPRO` drive.
+Full guide and troubleshooting: **[FLASHING.md](FLASHING.md)**.
 
 ## Editing the keymap
 
@@ -116,12 +118,21 @@ Full walkthrough (macOS Terminal helper included): **[FLASHING.md](FLASHING.md)*
 | Plain keys, media, layers, `&mt`, Bluetooth | Editor → **⚡ Push to keyboard** (or ZMK Studio) | No |
 | `&hrm`, tap-dances, mouse move/scroll keys, trackball | Editor → **Export .keymap** → commit → push | Yes — left half only |
 
-```bash
-# after exporting from the editor
-mv ~/Downloads/torabo-tsuki.keymap config/keymap.keymap
-git commit -am "feat(keymap): ..." && git push   # Actions builds in ~4 min
-gh run watch --exit-status && gh run download --name firmware -D /tmp/fw
-```
+1. Editor → **Import** `tools/torabo-tsuki-project.json` (so you start from the latest layout).
+2. Edit, then **Save project .json** and **Export .keymap**.
+3. Commit both and push — GitHub Actions builds the firmware (~4 min):
+   ```bash
+   mv ~/Downloads/torabo-tsuki.keymap config/keymap.keymap
+   mv ~/Downloads/torabo-tsuki-editor-project.json tools/torabo-tsuki-project.json
+   git commit -am "feat(keymap): ..." && git push
+   gh run watch --exit-status
+   ```
+4. Download the build into `firmware/`, commit, then flash:
+   ```bash
+   gh run download --name firmware -D /tmp/fw && cp /tmp/fw/*.uf2 firmware/
+   git commit -am "chore(firmware): rebuild" && git push
+   nix run --refresh github:KangaZero/zmk-keyboard-torabo-tsuki-lp -- left
+   ```
 
 Keeping up with upstream:
 
@@ -137,6 +148,7 @@ config/west.yml           ← pinned ZMK v0.3 + vendor modules
 boards/shields/…          ← vendor board definition (unchanged)
 build.yaml                ← firmware targets built by CI
 firmware/                 ← latest built .uf2 files
+flake.nix, scripts/       ← `nix run … -- left|right|reset` flashing helper
 tools/                    ← web editor, Studio dump tool, editor project (.json)
 .github/workflows/        ← build.yml (firmware), pages.yml (editor deploy)
 ```
