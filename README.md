@@ -34,6 +34,7 @@
 ## Table of Contents
 
 - [Introduction](#introduction)
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [Layers](#layers)
 - [Quick start](#quick-start)
@@ -50,6 +51,23 @@ A **Colemak-DH** layout for the torabo-tsuki LP (S size, trackball on the **left
 tuned for typing in English and Japanese on Windows and macOS. Everything is
 driven from one source of truth — `config/keymap.keymap` — which can be edited by
 hand or with the [web editor](https://kangazero.github.io/zmk-keyboard-torabo-tsuki-lp/).
+
+## Screenshots
+
+[**→ Open the live editor**](https://kangazero.github.io/zmk-keyboard-torabo-tsuki-lp/)
+
+![Keymap editor — dark theme](tools/screenshots/dark.png)
+
+<table>
+  <tr>
+    <td width="68%"><img src="tools/screenshots/terminal-ja.png" alt="Terminal theme (tokyonight-kanga), 日本語 UI"></td>
+    <td width="32%"><img src="tools/screenshots/mobile.png" alt="Mobile layout, terminal theme"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>terminal theme · 日本語</sub></td>
+    <td align="center"><sub>mobile</sub></td>
+  </tr>
+</table>
 
 ## Features
 
