@@ -72,13 +72,15 @@ hand or with the [web editor](https://kangazero.github.io/zmk-keyboard-torabo-ts
 ## Features
 
 - **Colemak-DH** base layer with Japanese IME keys (`LANG1` かな / `LANG2` 英数 / `INT4` 変換)
+- **App launcher layer** — focus/launch pinned apps on Windows (⊞N) and macOS (⌃⌥⌘N via Shortcuts)
 - **Hold-taps without misfires** — a shared `&hrm` behavior (balanced flavor +
   `require-prior-idle-ms`) for `Esc/Q`, `Bksp/;`, `Enter//`, `Ctrl/Space`, `Ctrl/Esc`
 - **Tap-dances** — `Shift` / double-tap **Caps Word**, `Lower` / double-tap **Enter**
 - **Mouse & media layer** — cursor + scroll keys, clicks, volume, Bluetooth profiles
 - **Trackball** — adjustable cursor speed and scroll-on-layer (configured in the editor)
-- **Web keymap editor** — Vial-style, EN / 日本語, light / dark / terminal themes,
-  works on mobile, and can push a layout live over USB without flashing
+- **Web keymap editor** — EN / 日本語, light / dark / terminal themes, JetBrains Mono + M PLUS 1 Code,
+  searchable picker (`音量`, `mouse`, `変換`…), OS / app-launch keys, statusline, works on mobile,
+  and can push a layout live over USB without flashing
 - **CI** — every keymap push builds firmware on GitHub Actions; editor changes deploy to Pages
 
 ## Layers
@@ -88,7 +90,9 @@ hand or with the [web editor](https://kangazero.github.io/zmk-keyboard-torabo-ts
 | 0 | Base | — | Colemak-DH, thumb cluster, IME keys |
 | 1 | move | hold **Lower** | mouse move / scroll / clicks, media, arrows, Bluetooth |
 | 2 | symbols | hold **Raise** | shifted numbers, brackets, quotes |
-| 3 | numbers | hold the left inner thumb | numbers, F1–F12 |
+| 3 | numbers | hold the left middle thumb | numbers, F1–F12 |
+| 4 | scroll | hold left middle thumb **on move** | trackball scrolls instead of moving the cursor |
+| 5 | launch | hold the left outer thumb | ⊞1–⊞0 (Windows) · ⌃⌥⌘1–0 (macOS Shortcuts) · OS utilities |
 
 ## Quick start
 
