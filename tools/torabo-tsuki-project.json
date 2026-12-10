@@ -1545,7 +1545,7 @@
         "&td_3",
         "&mo 2",
         "&td_2",
-        "&kp LANG1",
+        "&hrm LCTRL LANG1",
         "&kp LANG2",
         "&kp INT4",
         "&none"
