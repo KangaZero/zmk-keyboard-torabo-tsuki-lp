@@ -228,6 +228,7 @@
     .statusline .ok { color: var(--c-mouse); }
     .statusline .grow { flex: 1; border: 0; }
     .statusline .r { border-inline-end: 0; border-inline-start: 1px solid var(--border); color: var(--muted); }
+    @media (max-width: 600px) { .statusline { display: none; } }
     :root[data-theme="terminal"] .statusline .mode { clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%); padding-inline-end: 1.2rem; }
 
     /* ================= dialog ================= */
@@ -1223,7 +1224,7 @@ ${trackballDts(p)}`;
       const binding = pos !== null ? p.layers[ui.layer].bindings[pos] : "";
       const mode = ui.pending ? t("modeBuilder") : ui.target.kind === "td" ? t("modeTd") : ui.query ? t("modeSearch") : t("modeEdit");
       const view = p.layouts[p.viewLayoutIndex];
-      status.replaceChildren(
+      status.replaceChildren(...[
         h("span", { class: "mode" }, mode),
         h("span", {}, `${t("layerWord")} ${p.layers[ui.layer].name}`),
         pos !== null ? h("span", { class: "hide-sm" }, `${t("keyWord")} #${pos}`) : null,
@@ -1231,7 +1232,7 @@ ${trackballDts(p)}`;
         pending ? h("span", { class: "muted", title: t("pushButtonTitle") }, `⚙ ${t("needFlashN", { count: pending })}`) : h("span", { class: "ok" }, `✓ ${t("allPushable")}`),
         h("span", { class: "grow" }),
         h("span", { class: "r hide-sm" }, `${lang === "ja" ? "日本語" : "EN"} · ${view.name} · utf-8`),
-      );
+      ].filter((n) => n !== null));
     }
 
     /** @param {Project} p */
