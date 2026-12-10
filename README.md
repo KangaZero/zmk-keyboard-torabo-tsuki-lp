@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="tools/favicon.svg" width="96" alt="torabo-tsuki logo">
+
 ```
  _             _                     _             _    _
 | |_ ___  _ __| |__   __ _  ___     | |_ ___ _   _| | _(_)
