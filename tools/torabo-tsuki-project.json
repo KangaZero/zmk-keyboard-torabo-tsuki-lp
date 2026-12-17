@@ -1944,5 +1944,186 @@
     "listener": "pointing_listener",
     "cursorMul": 1,
     "cursorDiv": 1
-  }
+  },
+  "combos": [
+    {
+      "id": "combo_1",
+      "name": "combo_shift1",
+      "positions": [
+        28,
+        29
+      ],
+      "binding": "&kp LSHFT",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [],
+      "slowRelease": false
+    },
+    {
+      "id": "combo_2",
+      "name": "combo_shift2",
+      "positions": [
+        32,
+        33
+      ],
+      "binding": "&kp RSHFT",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [],
+      "slowRelease": false
+    },
+    {
+      "id": "combo_3",
+      "name": "combo_ctrl1",
+      "positions": [
+        27,
+        28
+      ],
+      "binding": "&kp LCTRL",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [],
+      "slowRelease": false
+    },
+    {
+      "id": "combo_4",
+      "name": "combo_ctrl2",
+      "positions": [
+        33,
+        34
+      ],
+      "binding": "&kp RCTRL",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [],
+      "slowRelease": false
+    },
+    {
+      "id": "combo_5",
+      "name": "combo_alt1",
+      "positions": [
+        26,
+        27
+      ],
+      "binding": "&kp LALT",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [],
+      "slowRelease": false
+    },
+    {
+      "id": "combo_6",
+      "name": "combo_alt2",
+      "positions": [
+        34,
+        35
+      ],
+      "binding": "&kp RALT",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [],
+      "slowRelease": false
+    },
+    {
+      "id": "combo_7",
+      "name": "combo_super1",
+      "positions": [
+        25,
+        26
+      ],
+      "binding": "&kp LGUI",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [],
+      "slowRelease": false
+    },
+    {
+      "id": "combo_8",
+      "name": "combo_super2",
+      "positions": [
+        35,
+        36
+      ],
+      "binding": "&kp RGUI",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [],
+      "slowRelease": false
+    },
+    {
+      "id": "combo_9",
+      "name": "combo_esc",
+      "positions": [
+        13,
+        14
+      ],
+      "binding": "&kp ESC",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [
+        0
+      ],
+      "slowRelease": false
+    },
+    {
+      "id": "combo_10",
+      "name": "combo_enter1",
+      "positions": [
+        25,
+        29
+      ],
+      "binding": "&kp RET",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [
+        0
+      ],
+      "slowRelease": false
+    },
+    {
+      "id": "combo_11",
+      "name": "combo_enter2",
+      "positions": [
+        32,
+        36
+      ],
+      "binding": "&kp RET",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [
+        0
+      ],
+      "slowRelease": false
+    },
+    {
+      "id": "combo_12",
+      "name": "combo_bksp1",
+      "positions": [
+        26,
+        28
+      ],
+      "binding": "&kp BSPC",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [
+        0
+      ],
+      "slowRelease": false
+    },
+    {
+      "id": "combo_13",
+      "name": "combo_bksp2",
+      "positions": [
+        33,
+        35
+      ],
+      "binding": "&kp BSPC",
+      "timeout": 50,
+      "priorIdle": 0,
+      "layers": [
+        0
+      ],
+      "slowRelease": false
+    }
+  ]
 }
