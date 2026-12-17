@@ -95,7 +95,7 @@
     .ib.ghost { background: transparent; border-color: transparent; }
     .ib.ghost:hover { background: var(--chip); }
     button.active { outline: 2px solid var(--accent); outline-offset: 1px; }
-    label.ib:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .icon { inline-size: 1.15em; block-size: 1.15em; flex: none; }
     select, input[type=text], input[type=number], input[type=search], textarea {
       background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .3rem .5rem; max-inline-size: 100%; }
     textarea { inline-size: 100%; min-block-size: 10rem; }
@@ -104,7 +104,10 @@
     .dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--dot, var(--muted)); flex: none; display: inline-block; }
 
     /* ================= app bar ================= */
-    .appbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .55rem 1rem;
+    /* One row at every width: when it doesn't fit, the bar scrolls sideways (like .cats) instead of wrapping. */
+    /* position: containing block for the visually-hidden labels, so they scroll inside the bar instead of widening the page. */
+    .appbar { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem .75rem; padding: .55rem 1rem;
+      overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
       background: var(--panel); border-block-end: 1px solid var(--border); }
     @media (min-width: 760px) { .appbar { position: sticky; top: 0; z-index: 5; } }
     .brand { display: flex; align-items: center; gap: .5rem; margin: 0; font-size: 14px; font-weight: 700; white-space: nowrap; }
@@ -115,6 +118,19 @@
     .path b { color: var(--text); font-weight: 600; }
     .path .dirty { color: var(--warn-text); }
     .grp { display: flex; align-items: center; gap: .25rem; padding-inline-start: .6rem; border-inline-start: 1px solid var(--border); }
+    /* Below the width where every label fits, buttons show only their icon. The label stays in the accessibility
+       tree as the button's name; the tooltip shows it on hover / focus. Measured with the web fonts loaded:
+       labels need 1261px (en) / 1349px (ja), icons ~800px. Re-measure if header labels change. */
+    @media (max-width: 1299px) {
+      .appbar .lbl { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    }
+    @media (max-width: 1399px) {
+      :root:lang(ja) .appbar .lbl { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    }
+    /* Tooltip upgrade (see setTip): a hint popover lives in the top layer, so the scrolling bar can't clip it. */
+    .tip { inset: auto; margin: 6px 0 0; position-area: block-end; position-try-fallbacks: flip-block;
+      max-inline-size: min(24rem, 90vw); padding: .3rem .55rem; font-size: 12px; line-height: 1.35;
+      color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-1); }
 
     /* ================= layout ================= */
     main { inline-size: 100%; max-inline-size: 1240px; margin: 0 auto; padding: 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; flex: 1; }
@@ -150,6 +166,7 @@
     #board.compact .key .h { font-size: 8.5px; }
     .key.is-trans .t { color: var(--trans); font-weight: 400; }
     .key.is-none { opacity: .4; border-style: dashed; }
+    .key.in-combo { outline: 2px dashed var(--accent); outline-offset: 1px; z-index: 1; }
     .board-hint { font-size: 12px; margin: .3rem 0 0; }
     @media (prefers-reduced-motion: reduce) { .key { transition: none; } }
 
@@ -171,7 +188,7 @@
     .cats [role="tab"][aria-selected="true"] { background: var(--chip); color: var(--text); font-weight: 650; }
     .cats [role="tab"][aria-selected="true"] .nm::before { content: "› "; color: var(--accent); }
     .cats .ct { font-size: 11px; color: var(--muted); }
-    .pickbody { padding: .7rem .9rem 1rem; display: grid; gap: .2rem; align-content: start; min-inline-size: 0; }
+    .pickbody { padding: .7rem .9rem 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .2rem; align-content: start; min-inline-size: 0; }
     .prompt { display: flex; align-items: center; gap: .5rem; border: 1px solid var(--border); background: var(--bg); border-radius: calc(var(--radius) + 2px); padding: 0 .75rem; min-block-size: 42px; }
     .prompt:focus-within { border-color: var(--accent); }
     .prompt .ps { color: var(--accent); font-weight: 800; }
@@ -207,7 +224,7 @@
     .seg [role="tab"][aria-selected="true"] .dot { --dot: var(--accent-text); }
 
     /* tap-dance, trackball, custom */
-    .td-card { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .75rem; margin-bottom: .6rem; display: grid; gap: .5rem; }
+    .td-card { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .75rem; margin-bottom: .6rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
     .td-card.editing { border-color: var(--accent); }
     .slot { display: grid; grid-template-columns: 9rem 1fr auto; gap: .4rem; align-items: center; }
     .slot button.target { text-align: start; justify-content: flex-start; overflow-wrap: anywhere; white-space: normal; }
@@ -268,8 +285,9 @@
     <span class="path" id="path"></span>
     <span class="spacer"></span>
     <div class="grp" role="group" aria-label="File" data-i18n-aria-label="grpFile">
-      <label class="ib ghost"><input id="file" class="visually-hidden" type="file" accept=".json,application/json"><span data-i18n="import">Import</span></label>
-      <button id="save-project" type="button" class="ib ghost" data-i18n="saveProject">Save project .json</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+      <button id="import" type="button" class="ib ghost" data-icon="folderOpen"><span class="lbl" data-i18n="import">Import</span></button>
+      <button id="save-project" type="button" class="ib ghost" data-icon="save"><span class="lbl" data-i18n="saveProject">Save project .json</span></button>
     </div>
     <div class="grp" role="group" aria-label="View" data-i18n-aria-label="grpView">
       <select id="layout-select" data-i18n-title="layoutSelectTitle" data-i18n-aria-label="layoutSelectTitle"></select>
@@ -277,8 +295,9 @@
       <button id="theme" type="button" class="ib ghost"></button>
     </div>
     <div class="grp" role="group" aria-label="Keyboard" data-i18n-aria-label="grpDevice">
-      <button id="push" type="button" class="ib"></button>
-      <button id="export" type="button" class="ib primary" data-i18n="exportKeymap">Export .keymap</button>
+      <button id="extract" type="button" class="ib" data-icon="keyboard"><span class="visually-hidden" data-i18n="extractTitle">Extract from keyboard</span></button>
+      <button id="push" type="button" class="ib" data-icon="zap"><span class="visually-hidden" data-i18n="pushTitle">Push to keyboard</span></button>
+      <button id="export" type="button" class="ib primary" data-icon="fileDown"><span class="lbl" data-i18n="exportKeymap">Export .keymap</span></button>
     </div>
   </header>
 
@@ -296,6 +315,7 @@
     <div id="drop">
       <p><strong data-i18n="dropTitle">Drop dumped-keymap.json or a saved project .json here</strong></p>
       <p class="muted" data-i18n="autosaveNote">Work auto-saves in this browser.</p>
+      <p id="drop-status" class="muted" role="status"></p>
       <p id="load-site-wrap" hidden><button id="load-site" class="primary" type="button" data-i18n="loadFromSite">Load torabo-tsuki-project.json from this site</button></p>
     </div>
   </main>
@@ -312,13 +332,19 @@
     /** @typedef {"tap-preferred" | "balanced" | "hold-preferred" | "tap-unless-interrupted"} Flavor */
     /** @typedef {{ id: string, name: string, term: number, flavor: Flavor, slots: Record<TdSlot, string> }} TapDance */
     /**
+     * Keys pressed together → one action (a child of ZMK's `zmk,combos` node).
+     * `name` is the devicetree node name; empty `layers` = every layer; `priorIdle` 0 = off.
+     * @typedef {{ id: string, name: string, positions: number[], binding: string, timeout: number, priorIdle: number, layers: number[], slowRelease: boolean }} Combo
+     */
+    /** @typedef {"keys" | "binding"} ComboField */
+    /**
      * @typedef {{
      *   format: "zmk-mini-editor/1", device: string, layouts: PhysLayout[], fullLayoutIndex: number,
-     *   viewLayoutIndex: number, layers: Layer[], tapDances: TapDance[], customDts: string, rootDts: string,
+     *   viewLayoutIndex: number, layers: Layer[], tapDances: TapDance[], combos: Combo[], customDts: string, rootDts: string,
  *   trackball: TrackballScroll
      * }} Project
      */
-    /** @typedef {{ kind: "key", pos: number | null } | { kind: "td", tdId: string, slot: TdSlot }} Target */
+    /** @typedef {{ kind: "key", pos: number | null } | { kind: "td", tdId: string, slot: TdSlot } | { kind: "combo", comboId: string, field: ComboField }} Target */
     /** @typedef {{ type: "mt" | "hrm" | "sk-wrap", mod: string } | { type: "lt", layer: number } | { type: "mods", mods: string[] } | null} Pending */
     /** @typedef {{ b: string, l: string }} Item */
 
@@ -337,6 +363,8 @@
     const STORAGE_KEY = "zmk-mini-editor:project";
     const SLOT_LABELS = /** @type {const} */ ({ tap: "Tap", hold: "Hold", dtap: "Double-tap", dhold: "Tap → Hold" });
     const FLAVORS = /** @type {const} */ (["tap-preferred", "balanced", "hold-preferred", "tap-unless-interrupted"]);
+    /** ZMK's own `timeout-ms` default, so a new combo exports with the firmware default. */
+    const COMBO_TIMEOUT_MS = 50;
 
     // ======================= Key catalog =======================
     const kp = (/** @type {string} */ code, /** @type {string} */ label) => ({ b: `&kp ${code}`, l: label });
@@ -532,7 +560,7 @@
       const d = /** @type {Record<string, unknown>} */ (data);
       if (d.format === FORMAT) {
         const proj = /** @type {Project} */ (data);
-        return { ...proj, rootDts: proj.rootDts ?? "", trackball: { ...DEFAULT_TRACKBALL, ...proj.trackball } };
+        return { ...proj, rootDts: proj.rootDts ?? "", combos: proj.combos ?? [], trackball: { ...DEFAULT_TRACKBALL, ...proj.trackball } };
       }
       const dump = /** @type {{ device?: string, behaviors: DumpBehavior[], keymap: { layers: { id: number, name: string, bindings: DumpBinding[] }[] }, physicalLayouts: { activeLayoutIndex: number, layouts: PhysLayout[] } }} */ (data);
       if (!dump.keymap?.layers || !dump.behaviors || !dump.physicalLayouts) throw new Error("Not a Studio dump or editor project.");
@@ -559,6 +587,7 @@
           bindings: l.bindings.map((b) => bindingFromDump(b, behaviors, layerIdToIndex)),
         })),
         tapDances: [],
+        combos: [],
         customDts: "",
         rootDts: "",
         trackball: { ...DEFAULT_TRACKBALL },
@@ -671,6 +700,46 @@
     const needsInputProcessors = (p) =>
       Boolean(p.trackball && (p.trackball.enabled || p.trackball.cursorMul !== 1 || p.trackball.cursorDiv !== 1));
 
+    /** Why a combo can't be exported yet, or null when it can. @param {Combo} c @param {number} layerCount @returns {MsgKey | null} */
+    function comboProblem(c, layerCount) {
+      if (c.positions.length < 2) return "comboNeedKeys";
+      if (!c.binding) return "comboNeedAction";
+      // Dropping every deleted layer would leave `layers` empty, which ZMK reads as "all layers".
+      if (c.layers.length > 0 && !c.layers.some((l) => l < layerCount)) return "comboLayersGone";
+      return null;
+    }
+
+    /** @param {Combo} c @param {number} layerCount */
+    function comboNode(c, layerCount) {
+      const layers = c.layers.filter((l) => l < layerCount);
+      const props = [
+        `timeout-ms = <${c.timeout}>;`,
+        `key-positions = <${c.positions.join(" ")}>;`,
+        `bindings = <${c.binding}>;`,
+        ...(layers.length ? [`layers = <${layers.join(" ")}>;`] : []),
+        ...(c.priorIdle > 0 ? [`require-prior-idle-ms = <${c.priorIdle}>;`] : []),
+        ...(c.slowRelease ? ["slow-release;"] : []),
+      ];
+      return [`        ${c.name} {`, ...props.map((line) => `            ${line}`), "        };"].join("\n");
+    }
+
+    /**
+     * Root-level `combos { }` node. Unfinished combos (a required property would be empty and fail the build)
+     * become comments instead.
+     * @param {Project} p @returns {string}
+     */
+    function combosDts(p) {
+      /** @type {string[]} */ const notes = [];
+      /** @type {string[]} */ const nodes = [];
+      for (const c of p.combos) {
+        const problem = comboProblem(c, p.layers.length);
+        if (problem) notes.push(`    // ${c.name} skipped: ${I18N.en[problem]}`);
+        else nodes.push(comboNode(c, p.layers.length));
+      }
+      const block = nodes.length ? [`    combos {\n        compatible = "zmk,combos";\n\n${nodes.join("\n\n")}\n    };`] : [];
+      return [...notes, ...block].join("\n");
+    }
+
     /** @param {Project} p */
     function exportKeymap(p) {
       const full = p.layouts[p.fullLayoutIndex];
@@ -681,6 +750,8 @@
         ...(p.customDts.trim() ? [indent(p.customDts.trim(), "        ")] : []),
       ];
 
+      const combos = combosDts(p);
+      const combosBlock = combos ? `${combos}\n\n` : "";
       const rootDts = (p.rootDts ?? "").trim();
       const rootBlock = rootDts ? `${indent(rootDts, "    ")}\n\n` : "";
 
@@ -713,7 +784,7 @@ ${body}
 #include <dt-bindings/zmk/pointing.h>${needsInputProcessors(p) ? "\n#include <input/processors.dtsi>\n#include <dt-bindings/zmk/input_transform.h>" : ""}
 
 / {
-${behaviorBlocks.length ? `    behaviors {\n${behaviorBlocks.join("\n\n")}\n    };\n\n` : ""}${rootBlock}    keymap {
+${behaviorBlocks.length ? `    behaviors {\n${behaviorBlocks.join("\n\n")}\n    };\n\n` : ""}${combosBlock}${rootBlock}    keymap {
         compatible = "zmk,keymap";
 
 ${layerBlocks.join("\n\n")}
@@ -728,16 +799,22 @@ ${trackballDts(p)}`;
     const I18N = /** @type {const} */ ({
       en: {
         appTitle: "torabo-tsuki keymap editor",
-        import: "Import", layoutSelectTitle: "Physical layout to display",
+        import: "Import", importTip: "Open a saved project .json or a Studio dump", layoutSelectTitle: "Physical layout to display",
         saveProject: "Save project .json", exportKeymap: "Export .keymap",
-        pushButton: "⚡ Push to keyboard", pushTitle: "Push to keyboard", cancel: "Cancel", pushAndSave: "Push & save",
+        pushTitle: "Push to keyboard", cancel: "Cancel", pushAndSave: "Push & save",
         pushButtonTitle: "Write this layout to the keyboard over USB (no build; Studio-safe stand-ins)",
-        pushUnsupported: "Push needs Web Serial — desktop Chrome or Edge with the keyboard on USB",
+        serialUnsupported: "Needs Web Serial — desktop Chrome or Edge with the keyboard on USB",
+        extractTitle: "Extract from keyboard", extractTip: "Read the layout that's on the keyboard now (USB) into the editor",
+        extractConfirm: "Replace the editor's layers with the keyboard's?\n{changed} key(s) differ · layers: editor {editor} → keyboard {device}.\nTap-dances, combos, trackball and custom code are kept.",
+        extractSame: "The editor already matches the keyboard.", extractDone: "Took {changed} key(s) from the keyboard.",
+        extractNew: "Loaded {layers} layer(s) from \"{device}\".",
+        extractKeyCount: "The keyboard has {device} keys per layer but the editor has {editor} — import a matching project first.",
+        extractCancelled: "Extract cancelled — nothing changed.", extractFailed: "Extract failed: {error}",
         dropTitle: "Drop dumped-keymap.json or a saved project .json here",
         autosaveNote: "Work auto-saves in this browser.",
         loadFromSite: "Load torabo-tsuki-project.json from this site",
         langSwitch: "日本語", langSwitchLabel: "Switch language to Japanese",
-        themeLight: "☀ Light", themeDark: "☾ Dark", themeTerminal: "❯_ Terminal", themeAuto: "{theme} (auto)",
+        themeLight: "Light", themeDark: "Dark", themeTerminal: "Terminal", themeAuto: "{theme} (auto)",
         themeTitle: "Theme: {theme}. Click to cycle light → dark → terminal",
         layersLabel: "Layers", renameLayer: "Rename layer", addLayer: "+ Layer", removeLayer: "− Last layer",
         confirmRemoveLayer: "Delete last layer \"{name}\"?",
@@ -774,7 +851,7 @@ ${trackballDts(p)}`;
         newTd: "+ New tap-dance",
         customBehaviors: "Inside behaviors { } — macros, custom hold-taps",
         customBehaviorsHelp: "Raw devicetree pasted into the exported behaviors { } block. Reference it via the raw binding box (e.g. &my_macro).",
-        customRoot: "Root level — combos { }, conditional-layers { }, etc.",
+        customRoot: "Root level — conditional-layers { }, etc. (combos have their own tab)",
         layoutOption: "{name} ({count} keys)",
         importFailed: "Import failed: {error}", importFirst: "Import a project first.",
         loadFailed: "Couldn't load project: {error}",
@@ -824,19 +901,40 @@ ${trackballDts(p)}`;
         tbLayerNote: "Tip: layer 1 (move) already holds your mouse keys, so hold-Lower + roll = scroll.",
         tbCursorSpeed: "Cursor speed (all layers)", tbCursorNames: "Half|Slower|Default|Faster|Double|Triple",
         tbScrollTitle: "Scroll mode",
+        tabCombos: "Combos",
+        comboIntro: "Press 2+ keys together for one action (e.g. W+F → Esc). Firmware setting: export + build + flash the left (central) half — Push can't send combos.",
+        newCombo: "+ New combo", comboName: "Node name (combo_…)", comboDone: "Done",
+        comboKeys: "Keys", comboKeysEmpty: "(none — click here, then click keys on the board)", comboKeysPicking: "↑ click keys on the board",
+        comboAction: "Action", comboRaw: "Or type any binding (tap-dance, macro…)",
+        comboAllLayers: "All layers", comboTimeout: "Press window ms",
+        comboAdvanced: "Advanced", comboPriorIdle: "Off while typing: ms since the last key (require-prior-idle-ms, 0 = off)",
+        comboSlowRelease: "Release only when every key is up (slow-release)",
+        confirmDeleteCombo: "Delete {name}?",
+        comboNeedKeys: "pick at least 2 keys", comboNeedAction: "pick an action", comboLayersGone: "all of its layers were deleted",
+        comboNotExported: "Not exported yet: {reason}",
+        comboPreview: "Generated code (added to the exported keymap)", comboNone: "No combos yet.",
+        pendingComboKeys: "Editing combo keys → click keys on the board to add / remove them. Esc or Done when finished.",
+        pendingComboAction: "Editing combo action → pick an action in the picker under it. Esc or Done when finished.",
+        modeCombo: "COMBO",
       },
       ja: {
         appTitle: "torabo-tsuki キーマップエディタ",
-        import: "読み込み", layoutSelectTitle: "表示する物理レイアウト",
+        import: "読み込み", importTip: "保存したプロジェクト .json または Studio のダンプを開く", layoutSelectTitle: "表示する物理レイアウト",
         saveProject: "プロジェクト保存 (.json)", exportKeymap: ".keymap を書き出し",
-        pushButton: "⚡ キーボードへ送信", pushTitle: "キーボードへ送信", cancel: "キャンセル", pushAndSave: "送信して保存",
+        pushTitle: "キーボードへ送信", cancel: "キャンセル", pushAndSave: "送信して保存",
         pushButtonTitle: "このレイアウトを USB 経由でキーボードへ書き込みます（ビルド不要・Studio 互換の代替を使用）",
-        pushUnsupported: "送信には Web Serial が必要です — デスクトップ版 Chrome / Edge で USB 接続してください",
+        serialUnsupported: "Web Serial が必要です — デスクトップ版 Chrome / Edge で USB 接続してください",
+        extractTitle: "キーボードから取り込み", extractTip: "現在キーボードに入っているレイアウトを USB 経由でエディタに読み込みます",
+        extractConfirm: "エディタのレイヤーをキーボードの内容で置き換えますか？\n{changed} 個のキーが異なります · レイヤー数: エディタ {editor} → キーボード {device}。\nタップダンス、コンボ、トラックボール、カスタムコードはそのまま残ります。",
+        extractSame: "エディタは既にキーボードと一致しています。", extractDone: "キーボードから {changed} 個のキーを取り込みました。",
+        extractNew: "「{device}」から {layers} レイヤーを読み込みました。",
+        extractKeyCount: "キーボードは 1 レイヤーあたり {device} キー、エディタは {editor} キーです — 対応するプロジェクトを先に読み込んでください。",
+        extractCancelled: "取り込みをキャンセルしました — 変更はありません。", extractFailed: "取り込みに失敗しました: {error}",
         dropTitle: "dumped-keymap.json または保存したプロジェクト .json をここにドロップ",
         autosaveNote: "作業内容はこのブラウザに自動保存されます。",
         loadFromSite: "このサイトから torabo-tsuki-project.json を読み込む",
         langSwitch: "English", langSwitchLabel: "表示言語を英語に切り替え",
-        themeLight: "☀ ライト", themeDark: "☾ ダーク", themeTerminal: "❯_ ターミナル", themeAuto: "{theme}（自動）",
+        themeLight: "ライト", themeDark: "ダーク", themeTerminal: "ターミナル", themeAuto: "{theme}（自動）",
         themeTitle: "テーマ: {theme}。クリックで ライト → ダーク → ターミナル を切り替え",
         layersLabel: "レイヤー", renameLayer: "レイヤー名を変更", addLayer: "+ レイヤー", removeLayer: "− 最後のレイヤー",
         confirmRemoveLayer: "最後のレイヤー「{name}」を削除しますか？",
@@ -873,7 +971,7 @@ ${trackballDts(p)}`;
         newTd: "+ タップダンスを追加",
         customBehaviors: "behaviors { } 内 — マクロ、カスタム hold-tap など",
         customBehaviorsHelp: "書き出す behaviors { } ブロックにそのまま挿入される devicetree。直接編集ボックスから参照できます（例: &my_macro）。",
-        customRoot: "ルート階層 — combos { }, conditional-layers { } など",
+        customRoot: "ルート階層 — conditional-layers { } など（コンボは専用タブ）",
         layoutOption: "{name}（{count} キー）",
         importFailed: "読み込みに失敗しました: {error}", importFirst: "先にプロジェクトを読み込んでください。",
         loadFailed: "プロジェクトを読み込めませんでした: {error}",
@@ -922,6 +1020,21 @@ ${trackballDts(p)}`;
         tbLayerNote: "ヒント: レイヤー1（move）にはマウスキーがあるので、Lower を押しながら転がす = スクロールが便利です。",
         tbCursorSpeed: "カーソル速度（全レイヤー）", tbCursorNames: "半分|やや遅い|標準|やや速い|2倍|3倍",
         tbScrollTitle: "スクロールモード",
+        tabCombos: "コンボ",
+        comboIntro: "複数のキーを同時に押して1つのアクションを実行します（例: W+F → Esc）。ファームウェア設定のため、書き出し → ビルド → 左側（セントラル）の書き込みが必要です（送信では変更できません）。",
+        newCombo: "+ コンボを追加", comboName: "ノード名（combo_…）", comboDone: "完了",
+        comboKeys: "キー", comboKeysEmpty: "（未設定 — ここをクリックしてからボード上のキーをクリック）", comboKeysPicking: "↑ ボード上のキーをクリック",
+        comboAction: "アクション", comboRaw: "任意のバインディングを入力（タップダンス、マクロ…）",
+        comboAllLayers: "全レイヤー", comboTimeout: "同時押し判定 ms",
+        comboAdvanced: "詳細設定", comboPriorIdle: "入力中は無効: 直前のキーからの ms（require-prior-idle-ms、0 = オフ）",
+        comboSlowRelease: "すべてのキーを離したときに解除（slow-release）",
+        confirmDeleteCombo: "{name} を削除しますか？",
+        comboNeedKeys: "キーを2つ以上選んでください", comboNeedAction: "アクションを選んでください", comboLayersGone: "指定したレイヤーがすべて削除されています",
+        comboNotExported: "まだ書き出されません: {reason}",
+        comboPreview: "生成コード（書き出す keymap に追加）", comboNone: "コンボはまだありません。",
+        pendingComboKeys: "コンボのキーを編集中 → ボード上のキーをクリックして追加 / 削除。終わったら Esc か「完了」。",
+        pendingComboAction: "コンボのアクションを編集中 → 下のピッカーからアクションを選択。終わったら Esc か「完了」。",
+        modeCombo: "コンボ",
       },
     });
     /** @typedef {keyof typeof I18N.en} MsgKey */
@@ -945,7 +1058,56 @@ ${trackballDts(p)}`;
       return template.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ""));
     }
 
-    /** Apply translations to static markup (data-i18n*, <html lang>, <title>). */
+    // ======================= Icons + tooltips =======================
+    /** Lucide 1.93.0 (ISC licence, lucide.dev): inner markup of 24×24 stroked icons. */
+    const ICONS = /** @type {const} */ ({
+      folderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+      save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+      fileDown: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>',
+      zap: '<path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/>',
+      keyboard: '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
+      languages: '<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+      moon: '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
+      terminal: '<path d="M12 19h8"/><path d="m4 17 6-6-6-6"/>',
+    });
+    /** @typedef {keyof typeof ICONS} IconName */
+
+    /** Decorative SVG icon in the current text colour. @param {IconName} name */
+    function icon(name) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const attrs = { class: "icon", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2",
+        "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" };
+      for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v);
+      svg.innerHTML = ICONS[name];   // constant markup from ICONS, never user input
+      return svg;
+    }
+
+    /** Styled tooltips need interest invokers + anchor positioning; elsewhere the native `title` tooltip stays. */
+    const RICH_TIPS = "interestForElement" in HTMLButtonElement.prototype && CSS.supports("position-area", "block-end");
+
+    /**
+     * Tooltip for a header button: a `popover="hint"` opened by hover / focus where supported, else `title`.
+     * A hint that only repeats the button's name adds no ARIA (it would be read twice); otherwise it describes the button.
+     * @param {HTMLElement} el must have an id @param {string} text
+     */
+    function setTip(el, text) {
+      if (!RICH_TIPS) { el.title = text; return; }
+      const tipId = `tip-${el.id}`;
+      let tip = document.getElementById(tipId);
+      if (!tip) {
+        tip = h("div", { id: tipId, class: "tip" });
+        tip.setAttribute("popover", "hint");
+        document.body.append(tip);   // outside the toolbar, so an open hint never joins its groups
+        el.setAttribute("interestfor", tipId);
+      }
+      tip.textContent = text;
+      const name = (el.getAttribute("aria-label") ?? el.textContent ?? "").replace(/\s+/g, " ").trim();
+      if (name === text.trim()) { tip.removeAttribute("role"); el.removeAttribute("aria-describedby"); }
+      else { tip.setAttribute("role", "tooltip"); el.setAttribute("aria-describedby", tipId); }
+    }
+
+    /** Apply translations to static markup (data-i18n*, <html lang>, <title>) and the header's tooltips. */
     function applyStaticI18n() {
       document.documentElement.lang = lang;
       document.title = t("appTitle");
@@ -953,11 +1115,15 @@ ${trackballDts(p)}`;
       for (const el of document.querySelectorAll("[data-i18n-title]")) el.setAttribute("title", t(/** @type {MsgKey} */ (el.getAttribute("data-i18n-title"))));
       for (const el of document.querySelectorAll("[data-i18n-aria-label]")) el.setAttribute("aria-label", t(/** @type {MsgKey} */ (el.getAttribute("data-i18n-aria-label"))));
       const langBtn = $("lang");
-      langBtn.replaceChildren(h("span", { lang: lang === "en" ? "ja" : "en" }, t("langSwitch")));
-      langBtn.setAttribute("aria-label", t("langSwitchLabel"));
-      const push = /** @type {HTMLButtonElement} */ ($("push"));
-      push.textContent = t("pushButton");
-      push.title = "serial" in navigator ? t("pushButtonTitle") : t("pushUnsupported");
+      // Name = the visible "日本語" / "English" (WCAG 2.5.3 label in name); the tooltip says what clicking does.
+      langBtn.replaceChildren(icon("languages"), h("span", { class: "lbl", lang: lang === "en" ? "ja" : "en" }, t("langSwitch")));
+      setTip(langBtn, t("langSwitchLabel"));
+      const serialNote = (/** @type {MsgKey} */ tip) => ("serial" in navigator ? t(tip) : t("serialUnsupported"));
+      setTip($("import"), t("importTip"));
+      setTip($("save-project"), t("saveProject"));
+      setTip($("extract"), `${t("extractTitle")} — ${serialNote("extractTip")}`);
+      setTip($("push"), `${t("pushTitle")} — ${serialNote("pushButtonTitle")}`);
+      setTip($("export"), t("exportKeymap"));
       applyThemeLabel();
     }
 
@@ -1031,11 +1197,36 @@ ${trackballDts(p)}`;
         commit();
         return;
       }
+      if (target.kind === "combo") {
+        const combo = project.combos.find((x) => x.id === target.comboId);
+        if (combo) combo.binding = binding;
+        commit();
+        return;
+      }
       if (target.pos === null) { flash(t("selectKeyFirst")); return; }
       project.layers[ui.layer].bindings[target.pos] = binding;
       const order = viewMap();
       const next = order[order.indexOf(target.pos) + 1];
       ui.target = { kind: "key", pos: next ?? target.pos };   // auto-advance like Vial
+      commit();
+    }
+
+    /** The combo being edited, if any. @param {Project} p */
+    function editingCombo(p) {
+      const target = ui.target;
+      return target.kind === "combo" ? p.combos.find((c) => c.id === target.comboId) : undefined;
+    }
+
+    /** Leave combo editing so board clicks select keys again. */
+    function exitComboEditing() {
+      if (ui.target.kind === "combo") ui.target = { kind: "key", pos: ui.lastKeyPos };
+    }
+
+    /** @param {Combo} combo @param {number} pos */
+    function toggleComboKey(combo, pos) {
+      combo.positions = combo.positions.includes(pos)
+        ? combo.positions.filter((x) => x !== pos)
+        : [...combo.positions, pos].sort((a, b) => a - b);
       commit();
     }
 
@@ -1200,7 +1391,13 @@ ${trackballDts(p)}`;
     // ======================= Render =======================
     function render() {
       const app = $("app");
-      if (!project) { renderChrome(null); return; }
+      if (!project) {
+        // Only the drop screen exists yet; Extract still needs somewhere to report progress and errors.
+        const status = document.getElementById("drop-status");
+        if (status) status.textContent = ui.message;
+        renderChrome(null);
+        return;
+      }
       const p = project;
       const active = document.activeElement;
       const focusKey = active instanceof HTMLElement ? active.dataset.fk : undefined;
@@ -1228,7 +1425,11 @@ ${trackballDts(p)}`;
 
     function pendingText() {
       const pd = ui.pending;
-      if (!pd) return ui.target.kind === "td" ? t("pendingTd") : "";
+      if (!pd) {
+        if (ui.target.kind === "td") return t("pendingTd");
+        if (ui.target.kind === "combo") return t(ui.target.field === "keys" ? "pendingComboKeys" : "pendingComboAction");
+        return "";
+      }
       const what = pd.type === "lt" ? t("pendingLt", { layer: layerName(pd.layer) })
         : pd.type === "mods" ? t("pendingMods", { mods: pd.mods.join("+") })
         : t(pd.type === "hrm" ? "pendingHrm" : "pendingMt", { mod: codeLabel(pd.mod) });
@@ -1246,7 +1447,8 @@ ${trackballDts(p)}`;
       );
       const pos = ui.target.kind === "key" ? ui.target.pos : null;
       const binding = pos !== null ? p.layers[ui.layer].bindings[pos] : "";
-      const mode = ui.pending ? t("modeBuilder") : ui.target.kind === "td" ? t("modeTd") : ui.query ? t("modeSearch") : t("modeEdit");
+      const mode = ui.pending ? t("modeBuilder") : ui.target.kind === "td" ? t("modeTd") : ui.target.kind === "combo" ? t("modeCombo")
+        : ui.query ? t("modeSearch") : t("modeEdit");
       const view = p.layouts[p.viewLayoutIndex];
       status.replaceChildren(...[
         h("span", { class: "mode" }, mode),
@@ -1294,6 +1496,8 @@ ${trackballDts(p)}`;
       const s = Math.max(minScale, Math.min(0.64, available / maxX));
       const overflows = maxX * s > available + 1;
       const bindings = p.layers[ui.layer].bindings;
+      const combo = editingCombo(p);
+      const pickingComboKeys = ui.target.kind === "combo" && ui.target.field === "keys";
 
       const board = h("div", { id: "board", class: s < 0.52 ? "compact" : "", style: { width: `${maxX * s}px`, height: `${maxY * s + 24}px` } });
       view.keys.forEach((k, i) => {
@@ -1302,17 +1506,23 @@ ${trackballDts(p)}`;
         const { main, sub } = bindingLabel(binding);
         const type = typeOf(binding);
         const hasPivot = k.rx !== 0 || k.ry !== 0;
+        const inCombo = combo?.positions.includes(pos) ?? false;
         board.append(h("button", {
           type: "button", "data-fk": `key:${pos}`, "data-type": type || undefined,
-          "aria-label": t("keyAria", { pos, binding }), "aria-pressed": String(ui.target.kind === "key" && ui.target.pos === pos),
-          class: ["key", binding === "&trans" ? "is-trans" : "", binding === "&none" ? "is-none" : ""].join(" "),
+          "aria-label": t("keyAria", { pos, binding }),
+          "aria-pressed": String(pickingComboKeys ? inCombo : ui.target.kind === "key" && ui.target.pos === pos),
+          class: ["key", binding === "&trans" ? "is-trans" : "", binding === "&none" ? "is-none" : "",
+            inCombo && !pickingComboKeys ? "in-combo" : ""].join(" "),
           title: `#${pos}  ${binding}`,
           style: {
             left: `${k.x * s}px`, top: `${k.y * s}px`, width: `${k.width * s - 5}px`, height: `${k.height * s - 5}px`,
             transform: k.r ? `rotate(${k.r / 100}deg)` : "",
             transformOrigin: hasPivot ? `${(k.rx - k.x) * s}px ${(k.ry - k.y) * s}px` : "center",
           },
-          onclick: () => { ui.target = { kind: "key", pos }; ui.message = ""; ui.editingRaw = false; render(); },
+          onclick: () => {
+            if (combo && pickingComboKeys) { toggleComboKey(combo, pos); return; }
+            ui.target = { kind: "key", pos }; ui.message = ""; ui.editingRaw = false; render();
+          },
         }, h("span", { class: "t", "aria-hidden": "true" }, binding === "&trans" ? "▽" : type === "td" ? main.split("/")[0].trim() : main),
           sub ? h("span", { class: "h", "aria-hidden": "true" }, shortHold(sub)) : null));
       });
@@ -1365,9 +1575,11 @@ ${trackballDts(p)}`;
     /** @returns {[string, string][]} */
     const paletteTabs = () => [["basic", t("tabBasic")], ["symbols", t("tabSymbols")], ["nav", t("tabNav")],
       ["media", t("tabMedia")], ["mouse", t("tabMouse")], ["os", t("tabOs")], ["layers", t("tabLayers")], ["holdtap", t("tabHoldtap")],
-      ["td", t("tabTd")], ["trackball", t("tabTrackball")], ["system", t("tabSystem")], ["custom", t("tabCustom")]];
+      ["td", t("tabTd")], ["combos", t("tabCombos")], ["trackball", t("tabTrackball")], ["system", t("tabSystem")], ["custom", t("tabCustom")]];
     /** Tabs whose actions fit a tap-dance slot (one parameter max). */
-    const slotTabs = () => paletteTabs().filter(([id]) => !["holdtap", "td", "trackball", "custom"].includes(id));
+    const slotTabs = () => paletteTabs().filter(([id]) => !["holdtap", "td", "combos", "trackball", "custom"].includes(id));
+    /** Tabs for a combo's action: anything a key can hold, builders included. */
+    const comboTabs = () => paletteTabs().filter(([id]) => !["td", "combos", "trackball", "custom"].includes(id));
 
     /** @param {Project} p @param {string} tabId @returns {(HTMLElement | null)[]} */
     function tabContent(p, tabId) {
@@ -1389,6 +1601,7 @@ ${trackballDts(p)}`;
         }
         case "holdtap": return renderHoldTapBuilders(p);
         case "td": return renderTapDances(p);
+        case "combos": return renderCombos(p);
         case "trackball": return renderTrackball(p);
         case "system": return [section(t("secBasics"), SYSTEM), section(t("secBt"), BT)];
         case "custom": return renderCustom(p);
@@ -1403,7 +1616,7 @@ ${trackballDts(p)}`;
         symbols: SYMBOLS.length, nav: NAV.length + FKEYS.length + MISC.length + NUMPAD.length, media: MEDIA.length,
         mouse: MOUSE_MOVE.length + MOUSE_SCROLL.length + MOUSE_BTN.length,
         os: OS_WIN.length + OS_MAC.length + LAUNCH_WIN.length + LAUNCH_MAC.length,
-        layers: p.layers.length * 4, system: SYSTEM.length + BT.length, td: p.tapDances.length,
+        layers: p.layers.length * 4, system: SYSTEM.length + BT.length, td: p.tapDances.length, combos: p.combos.length,
       })[id];
       return n === undefined ? "⚙" : String(n);
     }
@@ -1413,6 +1626,11 @@ ${trackballDts(p)}`;
       const tabs = paletteTabs();
       const ids = tabs.map(([id]) => id);
       const results = searchItems(ui.query);
+      const selectTab = (/** @type {string} */ id) => {
+        // Combo key-picking hijacks board clicks; don't leave it armed behind a tab that hides it.
+        if (id !== "combos") exitComboEditing();
+        ui.tab = id; ui.query = ""; render();
+      };
       const cats = h("div", {
         class: "cats", role: "tablist", "aria-label": t("actionsLabel"), "aria-orientation": "vertical",
         onkeydown: (/** @type {KeyboardEvent} */ e) => {
@@ -1422,13 +1640,13 @@ ${trackballDts(p)}`;
             : e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : -1;
           if (next < 0) return;
           e.preventDefault();
-          ui.tab = ids[next]; ui.query = ""; render();
+          selectTab(ids[next]);
           document.getElementById(`pal-tab-${ids[next]}`)?.focus();
         },
       }, ...tabs.map(([id, label]) => h("button", {
         type: "button", role: "tab", id: `pal-tab-${id}`, "data-fk": `pal-tab-${id}`,
         "aria-selected": String(id === ui.tab && !ui.query), tabindex: id === ui.tab ? "0" : "-1",
-        onclick: () => { ui.tab = id; ui.query = ""; render(); },
+        onclick: () => selectTab(id),
       }, h("span", { class: "nm" }, label), h("span", { class: "ct" }, categoryCount(p, id)))));
 
       const search = h("label", { class: "prompt" },
@@ -1461,11 +1679,16 @@ ${trackballDts(p)}`;
       );
     }
 
-    /** Inline picker shown directly under the active tap-dance slot. @param {Project} p */
-    function renderSlotPicker(p) {
+    /**
+     * Inline picker shown directly under the active tap-dance slot or combo action.
+     * @param {Project} p @param {[string, string][]} tabs
+     */
+    function renderSlotPicker(p, tabs) {
+      // The tab remembered from the other picker may not exist here (e.g. Mod-Tap in a tap-dance slot).
+      const current = tabs.some(([id]) => id === ui.slotTab) ? ui.slotTab : tabs[0][0];
       return h("div", { class: "slot-picker" },
-        tabList("slot", t("actionsLabel"), slotTabs(), ui.slotTab, (id) => { ui.slotTab = id; render(); }),
-        h("div", { role: "tabpanel", "aria-labelledby": `slot-tab-${ui.slotTab}` }, ...tabContent(p, ui.slotTab)),
+        tabList("slot", t("actionsLabel"), tabs, current, (id) => { ui.slotTab = id; render(); }),
+        h("div", { role: "tabpanel", "aria-labelledby": `slot-tab-${current}` }, ...tabContent(p, current)),
       );
     }
 
@@ -1542,7 +1765,7 @@ ${trackballDts(p)}`;
             h("button", { type: "button", title: t("clear"), "aria-label": `${t("clear")}: ${t(slotKeys[slot])}`,
               onclick: () => { td.slots[slot] = ""; commit(); } }, "×"),
           );
-          return active ? h("div", {}, row, renderSlotPicker(p)) : row;
+          return active ? h("div", {}, row, renderSlotPicker(p, slotTabs())) : row;
         };
         return h("div", { class: `td-card ${editing ? "editing" : ""}` },
           h("div", { class: "row" },
@@ -1572,6 +1795,8 @@ ${trackballDts(p)}`;
               onclick: () => {
                 if (!confirm(t("confirmDeleteTd", { name: td.name }))) return;
                 p.layers.forEach((l) => { l.bindings = l.bindings.map((b) => (b === `&${td.id}` ? "&none" : b)); });
+                // A combo left pointing at the deleted node would fail the build.
+                p.combos.forEach((c) => { if (c.binding === `&${td.id}`) c.binding = ""; });
                 p.tapDances = p.tapDances.filter((x) => x !== td);
                 ui.target = { kind: "key", pos: ui.lastKeyPos };
                 commit();
@@ -1679,6 +1904,139 @@ ${trackballDts(p)}`;
       ];
     }
 
+    /**
+     * Devicetree node name for a combo: lowercase [a-z0-9_], `combo_` prefix (ZMK convention), unique.
+     * @param {string} raw @param {Combo[]} others @returns {string | null} null when nothing usable was typed
+     */
+    function uniqueComboName(raw, others) {
+      const slug = raw.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
+      if (!slug) return null;
+      const base = slug.startsWith("combo_") ? slug : `combo_${slug}`;
+      const taken = new Set(others.map((c) => c.name));
+      let name = base;
+      for (let n = 2; taken.has(name); n++) name = `${base}_${n}`;
+      return name;
+    }
+
+    /** Whole number from a number input, clamped; blank or junk → fallback. */
+    function intFrom(/** @type {Event} */ e, /** @type {number} */ min, /** @type {number} */ max, /** @type {number} */ fallback) {
+      const raw = /** @type {HTMLInputElement} */ (e.target).value.trim();
+      const v = Math.round(Number(raw));
+      return raw && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+    }
+
+    /** @param {Project} p @param {Combo} c */
+    function renderComboCard(p, c) {
+      const target = ui.target;
+      /** @type {ComboField | null} */
+      const field = target.kind === "combo" && target.comboId === c.id ? target.field : null;
+      const editing = field !== null;
+      const focusField = (/** @type {ComboField} */ f) => () => {
+        ui.target = field === f ? { kind: "key", pos: ui.lastKeyPos } : { kind: "combo", comboId: c.id, field: f };
+        ui.pending = null;
+        render();
+      };
+      const fieldRow = (/** @type {ComboField} */ f, /** @type {MsgKey} */ labelKey, /** @type {string} */ text, /** @type {() => void} */ clear) =>
+        h("div", { class: "slot" },
+          h("span", { id: `${c.id}-${f}-label` }, t(labelKey)),
+          h("button", {
+            type: "button", "data-fk": `combo:${c.id}:${f}`, "aria-pressed": String(field === f),
+            "aria-describedby": `${c.id}-${f}-label`, class: `target ${field === f ? "active primary" : ""}`, onclick: focusField(f),
+          }, text),
+          h("button", { type: "button", title: t("clear"), "aria-label": `${t("clear")}: ${t(labelKey)}`, onclick: clear }, "×"));
+      const choice = (/** @type {string} */ fk, /** @type {string} */ label, /** @type {boolean} */ pressed, /** @type {() => void} */ onclick) =>
+        h("button", { type: "button", "data-fk": fk, "aria-pressed": String(pressed), class: pressed ? "active primary" : "", onclick }, label);
+
+      // Combos fire by position, so name keys by what they type on the base layer.
+      const keyNames = c.positions.map((pos) => bindingLabel(p.layers[0]?.bindings[pos] ?? "&none").main || "∅");
+      const keysText = c.positions.length ? `${keyNames.join(" + ")}  ·  #${c.positions.join(" #")}`
+        : field === "keys" ? t("comboKeysPicking") : t("comboKeysEmpty");
+      const actionText = c.binding ? `${bindingLabel(c.binding).main}  ·  ${c.binding}`
+        : field === "binding" ? t("slotPickBelow") : t("slotEmpty");
+      const actionRow = fieldRow("binding", "comboAction", actionText, () => { c.binding = ""; commit(); });
+      const problem = comboProblem(c, p.layers.length);
+
+      return h("div", { class: `td-card ${editing ? "editing" : ""}` },
+        h("div", { class: "row" },
+          h("input", { type: "text", class: "mono", value: c.name, size: 18, title: t("comboName"), "aria-label": t("comboName"),
+            enterkeyhint: "done", autocapitalize: "off", autocomplete: "off", spellcheck: "false",
+            onchange: (/** @type {Event} */ e) => {
+              c.name = uniqueComboName(/** @type {HTMLInputElement} */ (e.target).value, p.combos.filter((x) => x !== c)) ?? c.name;
+              commit();
+            } }),
+          h("span", { class: "spacer" }),
+          editing ? h("button", { type: "button", class: "primary", "data-fk": `combo:${c.id}:done`,
+            onclick: () => { exitComboEditing(); render(); } }, t("comboDone")) : null,
+          h("button", {
+            type: "button",
+            onclick: () => {
+              if (!confirm(t("confirmDeleteCombo", { name: c.name }))) return;
+              p.combos = p.combos.filter((x) => x !== c);
+              if (editing) exitComboEditing();
+              commit();
+            },
+          }, t("delete")),
+        ),
+        fieldRow("keys", "comboKeys", keysText, () => { c.positions = []; commit(); }),
+        field === "binding"
+          ? h("div", {}, actionRow, renderSlotPicker(p, comboTabs()),
+            h("label", { class: "row" }, t("comboRaw"),
+              h("input", { type: "text", class: "mono rawedit", value: c.binding, placeholder: "&my_macro", "data-fk": `combo:${c.id}:raw`,
+                enterkeyhint: "done", autocapitalize: "off", autocomplete: "off", spellcheck: "false",
+                onchange: (/** @type {Event} */ e) => {
+                  const v = /** @type {HTMLInputElement} */ (e.target).value.trim();
+                  if (v && !v.startsWith("&")) { flash(t("needAmp")); return; }
+                  c.binding = v; commit();
+                } })))
+          : actionRow,
+        h("div", { class: "slot" },
+          h("span", { id: `${c.id}-layers-label` }, t("layersLabel")),
+          h("div", { class: "grid", role: "group", "aria-labelledby": `${c.id}-layers-label` },
+            choice(`combo:${c.id}:layers:all`, t("comboAllLayers"), c.layers.length === 0, () => { c.layers = []; commit(); }),
+            ...p.layers.map((l, i) => choice(`combo:${c.id}:layers:${i}`, `${i}: ${l.name}`, c.layers.includes(i), () => {
+              c.layers = c.layers.includes(i) ? c.layers.filter((x) => x !== i) : [...c.layers, i].sort((a, b) => a - b);
+              commit();
+            })))),
+        h("div", { class: "slot" },
+          h("label", { for: `${c.id}-timeout` }, t("comboTimeout")),
+          h("input", { id: `${c.id}-timeout`, type: "number", inputmode: "numeric", value: c.timeout, min: 10, max: 500, step: 5,
+            style: { width: "5.5rem" }, onchange: (/** @type {Event} */ e) => { c.timeout = intFrom(e, 10, 500, COMBO_TIMEOUT_MS); commit(); } })),
+        h("details", { open: c.priorIdle > 0 || c.slowRelease },
+          h("summary", {}, t("comboAdvanced")),
+          h("label", { class: "row" }, t("comboPriorIdle"),
+            h("input", { type: "number", inputmode: "numeric", value: c.priorIdle, min: 0, max: 1000, step: 10, "data-fk": `combo:${c.id}:idle`,
+              style: { width: "5.5rem" }, onchange: (/** @type {Event} */ e) => { c.priorIdle = intFrom(e, 0, 1000, 0); commit(); } })),
+          h("label", { class: "row" },
+            h("input", { type: "checkbox", checked: c.slowRelease,
+              onchange: (/** @type {Event} */ e) => { c.slowRelease = /** @type {HTMLInputElement} */ (e.target).checked; commit(); } }),
+            t("comboSlowRelease"))),
+        problem ? h("p", { class: "banner" }, t("comboNotExported", { reason: t(problem) })) : null,
+      );
+    }
+
+    /** @param {Project} p */
+    function renderCombos(p) {
+      const newCombo = () => {
+        const ids = new Set(p.combos.map((c) => c.id));
+        let n = p.combos.length + 1;
+        while (ids.has(`combo_${n}`)) n++;
+        const id = `combo_${n}`;
+        p.combos.push({ id, name: uniqueComboName(id, p.combos) ?? id, positions: [], binding: "",
+          timeout: COMBO_TIMEOUT_MS, priorIdle: 0, layers: [], slowRelease: false });
+        ui.target = { kind: "combo", comboId: id, field: "keys" };
+        ui.pending = null;
+        commit();
+      };
+      const preview = combosDts(p).replace(/^ {4}/gm, "");
+      return [
+        h("p", { class: "muted" }, t("comboIntro")),
+        ...p.combos.map((c) => renderComboCard(p, c)),
+        h("button", { type: "button", class: "primary", "data-fk": "new-combo", onclick: newCombo }, t("newCombo")),
+        h("div", { class: "section-title" }, t("comboPreview")),
+        preview ? h("pre", { class: "mono preview" }, preview) : h("p", { class: "muted" }, t("comboNone")),
+      ];
+    }
+
     /** @param {Project} p */
     function renderCustom(p) {
       return [
@@ -1692,7 +2050,7 @@ ${trackballDts(p)}`;
         h("div", { class: "section-title", id: "custom-root-label" }, t("customRoot")),
         h("textarea", {
           class: "mono", value: p.rootDts ?? "", spellcheck: "false", "aria-labelledby": "custom-root-label",
-          placeholder: "combos {\n    compatible = \"zmk,combos\";\n\n    bt_clear {\n        bindings = <&bt BT_CLR>;\n        key-positions = <28 29>;\n        layers = <2>;\n    };\n};",
+          placeholder: "conditional_layers {\n    compatible = \"zmk,conditional-layers\";\n\n    tri_layer {\n        if-layers = <1 2>;\n        then-layer = <3>;\n    };\n};",
           onchange: (/** @type {Event} */ e) => { p.rootDts = /** @type {HTMLTextAreaElement} */ (e.target).value; commit(); },
         }),
       ];
@@ -1846,17 +2204,32 @@ ${trackballDts(p)}`;
       });
     }
 
-    async function pushToKeyboard() {
-      if (!project) { flash(t("importFirst")); return; }
-      if (!("serial" in navigator)) { flash(t("pushUnsupported")); return; }
-      const p = project;
+    /**
+     * The parts of a ZMK Studio RPC response this editor reads.
+     * @typedef {{
+     *   core?: { getDeviceInfo?: { name?: string } },
+     *   keymap?: {
+     *     getKeymap?: { layers: { id: number, name: string, bindings: DumpBinding[] }[] },
+     *     getPhysicalLayouts?: { activeLayoutIndex: number, layouts: PhysLayout[] },
+     *     setLayerBinding?: number, saveChanges?: { ok?: unknown, err?: number },
+     *   },
+     *   behaviors?: { listAllBehaviors?: { behaviors?: number[] }, getBehaviorDetails?: DumpBehavior },
+     * }} StudioResponse
+     * @typedef {(req: Record<string, unknown>) => Promise<StudioResponse>} Rpc
+     */
+
+    /**
+     * Open a Studio RPC session over Web Serial, run `work`, and always release the port.
+     * A locked keyboard is retried until the user presses &studio_unlock.
+     * @template T @param {(rpc: Rpc) => Promise<T>} work @returns {Promise<T>}
+     */
+    async function withStudio(work) {
       const [client, serial] = await Promise.all([import(CLIENT_URL), import(SERIAL_URL)]);
       flash(t("pushPickPort"));
       const transport = await serial.connect();
       try {
         const conn = client.create_rpc_connection(transport);
-        /** @param {Record<string, unknown>} req */
-        const rpc = async (req) => {
+        return await work(async (req) => {
           for (;;) {
             try { return await client.call_rpc(conn, req); } catch (e) {
               if (!(e instanceof client.MetaError) || e.condition !== UNLOCK_REQUIRED) throw e;
@@ -1864,27 +2237,48 @@ ${trackballDts(p)}`;
               await new Promise((r) => setTimeout(r, 1500));
             }
           }
-        };
+        });
+      } finally {
+        transport.abortController.abort();
+      }
+    }
 
-        flash(t("pushReading"));
-        const keymap = /** @type {{ layers: { id: number, bindings: DumpBinding[] }[] }} */ ((await rpc({ keymap: { getKeymap: true } })).keymap?.getKeymap);
-        const ids = /** @type {number[]} */ ((await rpc({ behaviors: { listAllBehaviors: true } })).behaviors?.listAllBehaviors?.behaviors ?? []);
-        /** @type {Map<number, DumpBehavior>} */
-        const behaviorsById = new Map();
-        for (const behaviorId of ids) {
-          const d = (await rpc({ behaviors: { getBehaviorDetails: { behaviorId } } })).behaviors?.getBehaviorDetails;
-          if (d) behaviorsById.set(behaviorId, /** @type {DumpBehavior} */ (d));
-        }
-        /** @type {DeviceInfo} */
-        const dev = { refToBehavior: new Map(), layerIds: keymap.layers.map((l) => l.id) };
-        /** Tap-dances are exported with display-name = their name. */
-        const extraRefs = Object.fromEntries(p.tapDances.map((x) => [x.name, `&${x.id}`]));
-        for (const b of behaviorsById.values()) {
-          const ref = extraRefs[b.displayName] ?? DISPLAY_TO_REF[b.displayName];
-          if (ref && !dev.refToBehavior.has(ref)) dev.refToBehavior.set(ref, b);
-        }
-        rememberDeviceRefs([...dev.refToBehavior.keys()]);
-        const idToIndex = new Map(keymap.layers.map((l, i) => [l.id, i]));
+    /**
+     * Read the keymap and behaviours, and map the firmware's behaviours to editor refs.
+     * @param {Rpc} rpc @param {Project | null} p tap-dances are recognised by their exported display-name
+     */
+    async function readDevice(rpc, p) {
+      flash(t("pushReading"));
+      const keymap = (await rpc({ keymap: { getKeymap: true } })).keymap?.getKeymap;
+      if (!keymap) throw new Error("the keyboard returned no keymap");
+      const ids = (await rpc({ behaviors: { listAllBehaviors: true } })).behaviors?.listAllBehaviors?.behaviors ?? [];
+      /** @type {Map<number, DumpBehavior>} */
+      const behaviorsById = new Map();
+      for (const behaviorId of ids) {
+        const d = (await rpc({ behaviors: { getBehaviorDetails: { behaviorId } } })).behaviors?.getBehaviorDetails;
+        if (d) behaviorsById.set(behaviorId, d);
+      }
+      /** @type {Record<string, string>} */
+      const extraRefs = Object.fromEntries((p?.tapDances ?? []).map((x) => [x.name, `&${x.id}`]));
+      /** @type {DeviceInfo} */
+      const dev = { refToBehavior: new Map(), layerIds: keymap.layers.map((l) => l.id) };
+      for (const b of behaviorsById.values()) {
+        const ref = extraRefs[b.displayName] ?? DISPLAY_TO_REF[b.displayName];
+        if (ref && !dev.refToBehavior.has(ref)) dev.refToBehavior.set(ref, b);
+      }
+      rememberDeviceRefs([...dev.refToBehavior.keys()]);
+      return { keymap, behaviorsById, extraRefs, dev, idToIndex: new Map(keymap.layers.map((l, i) => [l.id, i])) };
+    }
+
+    /** Same raw Studio binding. @param {DumpBinding} a @param {DumpBinding} b */
+    const sameRaw = (a, b) => a.behaviorId === b.behaviorId && a.param1 === b.param1 && a.param2 === b.param2;
+
+    async function pushToKeyboard() {
+      if (!project) { flash(t("importFirst")); return; }
+      if (!("serial" in navigator)) { flash(t("serialUnsupported")); return; }
+      const p = project;
+      await withStudio(async (rpc) => {
+        const { keymap, behaviorsById, extraRefs, dev, idToIndex } = await readDevice(rpc, p);
 
         /** @type {PlanRow[]} */ const rows = [];
         /** @type {string[]} */ const skipped = [];
@@ -1896,7 +2290,7 @@ ${trackballDts(p)}`;
             const current = deviceLayer.bindings[pos];
             try {
               const enc = encodeBinding(proposed, dev);
-              if (current && enc.behaviorId === current.behaviorId && enc.param1 === current.param1 && enc.param2 === current.param2) return;
+              if (current && sameRaw(enc, current)) return;
               rows.push({ layer: li, layerId: deviceLayer.id, pos, proposed, note,
                 current: current ? bindingFromDump(current, behaviorsById, idToIndex, extraRefs) : "(none)" });
             } catch (e) {
@@ -1930,9 +2324,59 @@ ${trackballDts(p)}`;
         if (!saved?.ok) failures.push(t("pushSaveFailed", { code: saved?.err ?? "?" }));
         flash([t(saved?.ok ? "pushDoneSaved" : "pushDone", { done, total: approved.length }),
           ...failures.map((f) => `✗ ${f}`)].join("\n"));
-      } finally {
-        transport.abortController.abort();
+      });
+    }
+
+    /**
+     * Keep the editor's binding when the keyboard holds exactly what Push sends for it (e.g. the &mt stand-in for
+     * &hrm, a tap-dance's single tap), so extracting after a Push never downgrades build-only behaviours.
+     * @param {string | undefined} editor @param {DumpBinding} raw @param {string} decoded @param {Project} p @param {DeviceInfo} dev
+     */
+    function keepEditorBinding(editor, raw, decoded, p, dev) {
+      if (editor === undefined) return decoded;
+      const ref = tokens(editor)[0];
+      // Studio reports mouse move/scroll as raw ints, so MOVE_UP & co. can't be compared: keep the editor's names.
+      if (/^&(mmv|msc)$/.test(ref)) return tokens(decoded)[0] === ref ? editor : decoded;
+      try {
+        return sameRaw(encodeBinding(studioSafe(editor, p, dev).binding, dev), raw) ? editor : decoded;
+      } catch {
+        return decoded;   // deliberate: Studio can't express the editor's binding, so the keyboard isn't holding it
       }
+    }
+
+    /** Take the layout that's on the keyboard now: a new project, or the open project's layers (everything else kept). */
+    async function extractFromKeyboard() {
+      if (!("serial" in navigator)) { flash(t("serialUnsupported")); return; }
+      const p = project;
+      await withStudio(async (rpc) => {
+        const { keymap, behaviorsById, extraRefs, dev, idToIndex } = await readDevice(rpc, p);
+        if (!p) {
+          const info = (await rpc({ core: { getDeviceInfo: true } })).core?.getDeviceInfo;
+          const physicalLayouts = (await rpc({ keymap: { getPhysicalLayouts: true } })).keymap?.getPhysicalLayouts;
+          const device = info?.name || "keyboard";
+          openProject(projectFromJson({ device, behaviors: [...behaviorsById.values()], keymap, physicalLayouts }));
+          flash(t("extractNew", { layers: keymap.layers.length, device }));
+          return;
+        }
+        const keyCount = p.layouts[p.fullLayoutIndex].keys.length;
+        const deviceKeys = keymap.layers[0]?.bindings.length ?? 0;
+        if (deviceKeys !== keyCount) throw new Error(t("extractKeyCount", { device: deviceKeys, editor: keyCount }));
+        /** @type {Layer[]} */
+        const layers = keymap.layers.map((l, li) => ({
+          name: l.name || p.layers[li]?.name || `Layer ${li}`,
+          bindings: l.bindings.map((raw, pos) => keepEditorBinding(p.layers[li]?.bindings[pos], raw,
+            bindingFromDump(raw, behaviorsById, idToIndex, extraRefs), p, dev)),
+        }));
+        if (JSON.stringify(layers) === JSON.stringify(p.layers)) { flash(t("extractSame")); return; }
+        const changed = layers.reduce((n, l, li) => n + l.bindings.filter((b, pos) => b !== p.layers[li]?.bindings[pos]).length, 0);
+        if (!confirm(t("extractConfirm", { changed, editor: p.layers.length, device: layers.length }))) {
+          flash(t("extractCancelled"));
+          return;
+        }
+        p.layers = layers;
+        commit();
+        flash(t("extractDone", { changed }));
+      });
     }
 
     // ======================= Wiring =======================
@@ -1958,6 +2402,7 @@ ${trackballDts(p)}`;
       }
     }
 
+    $("import").addEventListener("click", () => $("file").click());
     $("file").addEventListener("change", (e) => {
       const f = /** @type {HTMLInputElement} */ (e.target).files?.[0];
       if (f) void importFile(f);
@@ -2011,11 +2456,13 @@ ${trackballDts(p)}`;
       const current = renderedTheme();
       /** @type {Record<string, MsgKey>} */
       const keys = { light: "themeLight", dark: "themeDark", terminal: "themeTerminal" };
+      /** @type {Record<string, IconName>} */
+      const icons = { light: "sun", dark: "moon", terminal: "terminal" };
       const name = t(keys[current]);
       const label = storedTheme() ? name : t("themeAuto", { theme: name });
       const btn = $("theme");
-      btn.textContent = label;
-      btn.title = t("themeTitle", { theme: label });
+      btn.replaceChildren(icon(icons[current]), h("span", { class: "lbl" }, label));
+      setTip(btn, t("themeTitle", { theme: label }));
     }
     $("theme").addEventListener("click", () => {
       const next = THEMES[(THEMES.indexOf(renderedTheme()) + 1) % THEMES.length];
@@ -2062,8 +2509,11 @@ ${trackballDts(p)}`;
       });
     }
 
-    // ---------- push: Web Serial only exists in desktop Chromium ----------
-    /** @type {HTMLButtonElement} */ ($("push")).disabled = !("serial" in navigator);
+    // ---------- extract / push: Web Serial only exists in desktop Chromium ----------
+    for (const id of ["extract", "push"]) /** @type {HTMLButtonElement} */ ($(id)).disabled = !("serial" in navigator);
+    $("extract").addEventListener("click", () => {
+      extractFromKeyboard().catch((e) => flash(t("extractFailed", { error: e instanceof Error ? e.message : String(e) })));
+    });
     $("push").addEventListener("click", () => {
       pushToKeyboard().catch((e) => flash(t("pushFailed", { error: e instanceof Error ? e.message : String(e) })));
     });
@@ -2075,7 +2525,7 @@ ${trackballDts(p)}`;
       const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
       if (e.key === "Escape") {
         if (typing) return;
-        ui.pending = null; ui.message = ""; ui.query = ""; ui.editingRaw = false; render();
+        ui.pending = null; ui.message = ""; ui.query = ""; ui.editingRaw = false; exitComboEditing(); render();
         return;
       }
       if (typing || e.ctrlKey || e.metaKey || e.altKey || !project) return;
@@ -2104,6 +2554,10 @@ ${trackballDts(p)}`;
       resizeTimer = window.setTimeout(render, 150);
     });
 
+    for (const el of document.querySelectorAll("[data-icon]")) {
+      const name = /** @type {HTMLElement} */ (el).dataset.icon;
+      if (name && name in ICONS) el.prepend(icon(/** @type {IconName} */ (name)));
+    }
     applyStaticI18n();
     render();
   </script>
