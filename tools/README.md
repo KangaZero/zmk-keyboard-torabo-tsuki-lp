@@ -64,7 +64,10 @@ After flashing a real build, ZMK Studio → **Restore Stock Settings** clears th
 - The editor covers `behaviors {}`, `combos {}` and `keymap {}` (plus whatever you paste in the **Custom** tab).
   Conditional layers, etc. go in Custom → "Root level".
 - **Combos** tab: **+ New combo** → click keys on the board (they toggle) → **Action** → pick from the palette.
+  **+ New combo** and **Keys** scroll up to the board; nothing else in the editor scrolls the page for you.
   Combos match key *positions* (`#14`), not letters, so they keep working on every layer you allow.
+- Combo and tap-dance lists show the newest first, right under their **+** button. **Sort** cycles
+  newest → oldest → A–Z; it only changes the view, export keeps creation order.
   Unfinished combos export as `// … skipped` comments, never as broken devicetree. Build-only: after
   export, a build + flash of the **left** (central) half is enough.
 - Tap-dance slots accept single-parameter actions (`&kp X`, `&mo 1`, `&mkp LCLK`, …).

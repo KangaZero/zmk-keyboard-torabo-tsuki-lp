@@ -109,7 +109,11 @@
     .appbar { position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem .75rem; padding: .55rem 1rem;
       overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
       background: var(--panel); border-block-end: 1px solid var(--border); }
-    @media (min-width: 760px) { .appbar { position: sticky; top: 0; z-index: 5; } }
+    @media (min-width: 760px) {
+      .appbar { position: sticky; top: 0; z-index: 5; }
+      /* Keeps whatever a scroll reveals (the board, a focused control) out from under the sticky bar. */
+      html { scroll-padding-block-start: 3.5rem; }
+    }
     .brand { display: flex; align-items: center; gap: .5rem; margin: 0; font-size: 14px; font-weight: 700; white-space: nowrap; }
     .brand::before { content: "❯"; color: var(--accent); font-weight: 800; }
     .path { font-size: 12px; color: var(--muted); display: flex; gap: .3rem; align-items: center; flex: 1 1 0; min-inline-size: 0; overflow: hidden; white-space: nowrap; }
@@ -849,6 +853,8 @@ ${trackballDts(p)}`;
         assignToKey: "Assign to selected key", delete: "Delete", confirmDeleteTd: "Delete {name}? Keys using it become &none.",
         tdIntro: "One key, up to four actions. Click a slot, then pick an action. Single taps wait for the term to expire, so keep tap-dances off fast-typing letters.",
         newTd: "+ New tap-dance",
+        sortLabel: "Sort", sortNewest: "Newest first", sortOldest: "Oldest first", sortName: "A–Z",
+        sortCycle: "Order of the tap-dance and combo lists: newest → oldest → A–Z",
         customBehaviors: "Inside behaviors { } — macros, custom hold-taps",
         customBehaviorsHelp: "Raw devicetree pasted into the exported behaviors { } block. Reference it via the raw binding box (e.g. &my_macro).",
         customRoot: "Root level — conditional-layers { }, etc. (combos have their own tab)",
@@ -969,6 +975,8 @@ ${trackballDts(p)}`;
         assignToKey: "選択中のキーに割り当て", delete: "削除", confirmDeleteTd: "{name} を削除しますか？使用中のキーは &none になります。",
         tdIntro: "1つのキーに最大4つのアクション。スロットをクリックしてアクションを選択。シングルタップは判定時間を待つため、高速入力する文字キーには使わないでください。",
         newTd: "+ タップダンスを追加",
+        sortLabel: "並び順", sortNewest: "新しい順", sortOldest: "古い順", sortName: "名前順",
+        sortCycle: "タップダンスとコンボの並び順: 新しい順 → 古い順 → 名前順",
         customBehaviors: "behaviors { } 内 — マクロ、カスタム hold-tap など",
         customBehaviorsHelp: "書き出す behaviors { } ブロックにそのまま挿入される devicetree。直接編集ボックスから参照できます（例: &my_macro）。",
         customRoot: "ルート階層 — conditional-layers { } など（コンボは専用タブ）",
@@ -1070,6 +1078,7 @@ ${trackballDts(p)}`;
       sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
       moon: '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
       terminal: '<path d="M12 19h8"/><path d="m4 17 6-6-6-6"/>',
+      arrowUpDown: '<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>',
     });
     /** @typedef {keyof typeof ICONS} IconName */
 
@@ -1139,6 +1148,8 @@ ${trackballDts(p)}`;
       try { if (project) localStorage.setItem(STORAGE_KEY, JSON.stringify(project)); } catch { /* storage unavailable */ }
     }
 
+    /** @typedef {"newest" | "oldest" | "name"} ListSort */
+
     /** @type {Project | null} */
     let project = loadSaved();
     const ui = {
@@ -1155,6 +1166,8 @@ ${trackballDts(p)}`;
       query: "",
       /** Selected-key strip: show the raw binding as an input instead of the highlighted view. */
       editingRaw: false,
+      /** Card order of the tap-dance and combo lists. View only: the project keeps creation order, and so does export. */
+      /** @type {ListSort} */ listSort: "newest",
     };
 
     function commit() { persist(); render(); }
@@ -1267,7 +1280,7 @@ ${trackballDts(p)}`;
     function tabList(idPrefix, label, tabs, current, onSelect, cls = "tabs") {
       const ids = tabs.map(([id]) => id);
       return h("div", {
-        role: "tablist", "aria-label": label, class: cls,
+        role: "tablist", "aria-label": label, class: cls, "data-sk": `${idPrefix}-tabs`,
         onkeydown: (/** @type {KeyboardEvent} */ e) => {
           const i = ids.indexOf(current);
           const next = e.key === "ArrowRight" ? (i + 1) % ids.length
@@ -1389,6 +1402,24 @@ ${trackballDts(p)}`;
     }
 
     // ======================= Render =======================
+    /**
+     * Where the keyed elements on screen sit, the focused (just-clicked) one first. Rebuilding #app defeats the
+     * browser's own scroll anchoring (overflow-anchor), so render() uses these to keep the view where it was.
+     * @param {Element} root @param {string | undefined} focusKey
+     * @returns {[string, number][]} [data-fk, viewport top]
+     */
+    function screenAnchors(root, focusKey) {
+      /** @type {[string, number][]} */
+      const found = [];
+      for (const el of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll("[data-fk]"))) {
+        const { top, bottom } = el.getBoundingClientRect();
+        if (el.dataset.fk && bottom > 0 && top < innerHeight) found.push([el.dataset.fk, top]);
+      }
+      const i = found.findIndex(([fk]) => fk === focusKey);
+      if (i > 0) found.unshift(...found.splice(i, 1));
+      return found;
+    }
+
     function render() {
       const app = $("app");
       if (!project) {
@@ -1401,6 +1432,13 @@ ${trackballDts(p)}`;
       const p = project;
       const active = document.activeElement;
       const focusKey = active instanceof HTMLElement ? active.dataset.fk : undefined;
+      // A rebuilt scroll box starts back at 0,0; carry each one's offset over (keyed by data-sk) so nothing jumps.
+      /** @type {Map<string, [number, number]>} */
+      const offsets = new Map();
+      for (const el of /** @type {NodeListOf<HTMLElement>} */ (app.querySelectorAll("[data-sk]"))) {
+        if (el.dataset.sk && (el.scrollLeft || el.scrollTop)) offsets.set(el.dataset.sk, [el.scrollLeft, el.scrollTop]);
+      }
+      const anchors = screenAnchors(app, focusKey);
       ui.layer = Math.min(ui.layer, p.layers.length - 1);
       if (ui.target.kind === "key" && ui.target.pos !== null) ui.lastKeyPos = ui.target.pos;
       app.replaceChildren(
@@ -1411,15 +1449,21 @@ ${trackballDts(p)}`;
       );
       renderLayoutSelect(p);
       renderChrome(p);
+      for (const [sk, [left, top]] of offsets) app.querySelector(`[data-sk="${CSS.escape(sk)}"]`)?.scrollTo(left, top);
+      // Content that grew or shrank above the view (the banner, a collapsed card) would otherwise slide the page.
+      for (const [fk, top] of anchors) {
+        const el = app.querySelector(`[data-fk="${CSS.escape(fk)}"]`);
+        if (!el) continue;
+        const drift = el.getBoundingClientRect().top - top;
+        if (drift) scrollBy(0, drift);
+        break;
+      }
       if (focusKey) {
         const el = app.querySelector(`[data-fk="${CSS.escape(focusKey)}"]`);
         if (el instanceof HTMLElement) {
           el.focus({ preventScroll: true });
           if (el instanceof HTMLInputElement && el.type === "search") el.setSelectionRange(el.value.length, el.value.length);
         }
-      }
-      for (const tab of app.querySelectorAll('[role="tab"][aria-selected="true"]')) {
-        tab.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" });
       }
     }
 
@@ -1531,8 +1575,8 @@ ${trackballDts(p)}`;
         if (type) /** @type {HTMLElement} */ (el).style.setProperty("--type", `var(--c-${type})`);
       }
       const scroller = h("div", overflows
-        ? { class: "board-scroll", role: "region", tabindex: "0", "aria-label": t("boardLabel", { layer: p.layers[ui.layer].name }) }
-        : { class: "board-scroll" }, board);
+        ? { class: "board-scroll", "data-sk": "board", role: "region", tabindex: "0", "aria-label": t("boardLabel", { layer: p.layers[ui.layer].name }) }
+        : { class: "board-scroll", "data-sk": "board" }, board);
       return h("div", { role: "tabpanel", "aria-labelledby": `layer-tab-${ui.layer}` },
         scroller, overflows ? h("p", { class: "board-hint muted" }, t("boardHint")) : null);
     }
@@ -1558,8 +1602,8 @@ ${trackballDts(p)}`;
               p.layers[ui.layer].bindings[pos] = v; ui.editingRaw = false; commit();
             },
           })
-        : h("button", { type: "button", class: "rawview syn", "data-fk": "rawview", title: t("editRaw"), "aria-label": `${t("editRaw")}: ${binding}`,
-            onclick: () => { ui.editingRaw = true; render(); /** @type {HTMLElement | null} */ (document.querySelector('[data-fk="raw"]'))?.focus(); } },
+        : h("button", { type: "button", class: "rawview syn", "data-fk": "rawview", "data-sk": "rawview", title: t("editRaw"), "aria-label": `${t("editRaw")}: ${binding}`,
+            onclick: () => { ui.editingRaw = true; render(); /** @type {HTMLElement | null} */ (document.querySelector('[data-fk="raw"]'))?.focus({ preventScroll: true }); } },
             ...synNodes(binding));
       return h("div", { class: "card strip" },
         h("span", { class: "name" }, bindingLabel(binding).main || "—"),
@@ -1632,7 +1676,7 @@ ${trackballDts(p)}`;
         ui.tab = id; ui.query = ""; render();
       };
       const cats = h("div", {
-        class: "cats", role: "tablist", "aria-label": t("actionsLabel"), "aria-orientation": "vertical",
+        class: "cats", role: "tablist", "aria-label": t("actionsLabel"), "aria-orientation": "vertical", "data-sk": "cats",
         onkeydown: (/** @type {KeyboardEvent} */ e) => {
           const i = ids.indexOf(ui.tab);
           const next = ["ArrowDown", "ArrowRight"].includes(e.key) ? (i + 1) % ids.length
@@ -1734,6 +1778,45 @@ ${trackballDts(p)}`;
       ];
     }
 
+    /** @type {Record<ListSort, { next: ListSort, label: MsgKey }>} */
+    const LIST_SORT = {
+      newest: { next: "oldest", label: "sortNewest" },
+      oldest: { next: "name", label: "sortOldest" },
+      name: { next: "newest", label: "sortName" },
+    };
+
+    /** @template T @param {readonly T[]} items creation order @param {(item: T) => string} name @returns {readonly T[]} */
+    function inListOrder(items, name) {
+      if (ui.listSort === "oldest") return items;
+      if (ui.listSort === "name") {
+        const collator = new Intl.Collator(lang, { numeric: true });
+        return items.toSorted((a, b) => collator.compare(name(a), name(b)));
+      }
+      return items.toReversed();
+    }
+
+    /** Above a card list: its + button (so a new card lands right under it), then the shared sort order. @param {HTMLElement} addButton */
+    function listTools(addButton) {
+      const { next, label } = LIST_SORT[ui.listSort];
+      return h("div", { class: "row" }, addButton, h("span", { class: "spacer" }),
+        h("button", { type: "button", class: "ghost", "data-fk": "list-sort", title: t("sortCycle"),
+          onclick: () => { ui.listSort = next; render(); } },
+          icon("arrowUpDown"), `${t("sortLabel")}: ${t(label)}`));
+    }
+
+    /**
+     * The one deliberate scroll: a combo's keys are picked on the board, so bring the board into view and put
+     * focus on it, so keyboard users land where the picking happens too.
+     * @param {Combo} c
+     */
+    function revealBoardFor(c) {
+      const board = $("app").querySelector(".boardcard");
+      if (!board) return;
+      board.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      const pos = c.positions[0] ?? viewMap()[0];
+      /** @type {HTMLElement | null} */ (board.querySelector(`[data-fk="key:${pos}"]`))?.focus({ preventScroll: true });
+    }
+
     /** @param {Project} p */
     function renderTapDances(p) {
       /** @type {Record<TdSlot, MsgKey>} */
@@ -1749,7 +1832,7 @@ ${trackballDts(p)}`;
         commit();
       };
 
-      const cards = p.tapDances.map((td) => {
+      const cards = inListOrder(p.tapDances, (td) => td.name).map((td) => {
         const editing = ui.target.kind === "td" && ui.target.tdId === td.id;
         const slotRow = (/** @type {TdSlot} */ slot) => {
           const active = editing && ui.target.kind === "td" && ui.target.slot === slot;
@@ -1809,8 +1892,8 @@ ${trackballDts(p)}`;
 
       return [
         h("p", { class: "muted" }, t("tdIntro")),
+        listTools(h("button", { type: "button", class: "primary", "data-fk": "new-td", onclick: newTd }, t("newTd"))),
         ...cards,
-        h("button", { type: "button", class: "primary", "data-fk": "new-td", onclick: newTd }, t("newTd")),
       ];
     }
 
@@ -1900,7 +1983,7 @@ ${trackballDts(p)}`;
               } })),
         ),
         h("div", { class: "section-title" }, t("tbPreview")),
-        preview ? h("pre", { class: "mono preview" }, preview) : h("p", { class: "muted" }, t("tbDisabled")),
+        preview ? h("pre", { class: "mono preview", "data-sk": "tb-preview" }, preview) : h("p", { class: "muted" }, t("tbDisabled")),
       ];
     }
 
@@ -1935,6 +2018,7 @@ ${trackballDts(p)}`;
         ui.target = field === f ? { kind: "key", pos: ui.lastKeyPos } : { kind: "combo", comboId: c.id, field: f };
         ui.pending = null;
         render();
+        if (f === "keys" && field !== "keys") revealBoardFor(c);
       };
       const fieldRow = (/** @type {ComboField} */ f, /** @type {MsgKey} */ labelKey, /** @type {string} */ text, /** @type {() => void} */ clear) =>
         h("div", { class: "slot" },
@@ -2021,19 +2105,22 @@ ${trackballDts(p)}`;
         let n = p.combos.length + 1;
         while (ids.has(`combo_${n}`)) n++;
         const id = `combo_${n}`;
-        p.combos.push({ id, name: uniqueComboName(id, p.combos) ?? id, positions: [], binding: "",
-          timeout: COMBO_TIMEOUT_MS, priorIdle: 0, layers: [], slowRelease: false });
+        /** @type {Combo} */
+        const combo = { id, name: uniqueComboName(id, p.combos) ?? id, positions: [], binding: "",
+          timeout: COMBO_TIMEOUT_MS, priorIdle: 0, layers: [], slowRelease: false };
+        p.combos.push(combo);
         ui.target = { kind: "combo", comboId: id, field: "keys" };
         ui.pending = null;
         commit();
+        revealBoardFor(combo);
       };
       const preview = combosDts(p).replace(/^ {4}/gm, "");
       return [
         h("p", { class: "muted" }, t("comboIntro")),
-        ...p.combos.map((c) => renderComboCard(p, c)),
-        h("button", { type: "button", class: "primary", "data-fk": "new-combo", onclick: newCombo }, t("newCombo")),
+        listTools(h("button", { type: "button", class: "primary", "data-fk": "new-combo", onclick: newCombo }, t("newCombo"))),
+        ...inListOrder(p.combos, (c) => c.name).map((c) => renderComboCard(p, c)),
         h("div", { class: "section-title" }, t("comboPreview")),
-        preview ? h("pre", { class: "mono preview" }, preview) : h("p", { class: "muted" }, t("comboNone")),
+        preview ? h("pre", { class: "mono preview", "data-sk": "combo-preview" }, preview) : h("p", { class: "muted" }, t("comboNone")),
       ];
     }
 
