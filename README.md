@@ -74,7 +74,6 @@ hand or with the [web editor](https://kangazero.github.io/zmk-keyboard-torabo-ts
 ## Features
 
 - **Colemak-DH** base layer with Japanese IME keys (`LANG1` かな / `LANG2` 英数 / `INT4` 変換)
-- **App launcher layer** — focus/launch pinned apps on Windows (⊞N) and macOS (⌃⌥⌘N via Shortcuts)
 - **Hold-taps without misfires** — a shared `&hrm` behavior (balanced flavor +
   `require-prior-idle-ms`) for `Esc/Q`, `Bksp/;`, `Enter//`, `Ctrl/Space`, `Ctrl/Esc`
 - **Tap-dances** — `Shift` / double-tap **Caps Word**, `Lower` / double-tap **Enter**
@@ -94,7 +93,6 @@ hand or with the [web editor](https://kangazero.github.io/zmk-keyboard-torabo-ts
 | 2 | symbols | hold **Raise** | shifted numbers, brackets, quotes |
 | 3 | numbers | hold the left middle thumb | numbers, F1–F12 |
 | 4 | scroll | hold left middle thumb **on move** | trackball scrolls instead of moving the cursor |
-| 5 | launch | hold the left outer thumb | ⊞1–⊞0 (Windows) · ⌃⌥⌘1–0 (macOS Shortcuts) · OS utilities |
 
 ## Quick start
 
