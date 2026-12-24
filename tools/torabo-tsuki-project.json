@@ -1527,8 +1527,8 @@
         "&kp C",
         "&kp D",
         "&kp V",
-        "&kp LGUI",
-        "&mo 4",
+        "&to 5",
+        "&to 5",
         "&kp K",
         "&kp H",
         "&kp COMMA",
@@ -1834,6 +1834,77 @@
         "&trans",
         "&trans"
       ]
+    },
+    {
+      "name": "oneHand",
+      "bindings": [
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&kp SEMI",
+        "&kp Y",
+        "&kp U",
+        "&kp L",
+        "&kp J",
+        "&kp B",
+        "&kp P",
+        "&kp F",
+        "&kp W",
+        "&kp Q",
+        "&trans",
+        "&trans",
+        "&kp O",
+        "&kp I",
+        "&kp E",
+        "&kp N",
+        "&kp M",
+        "&trans",
+        "&trans",
+        "&kp G",
+        "&kp T",
+        "&kp S",
+        "&kp R",
+        "&kp A",
+        "&trans",
+        "&trans",
+        "&kp FSLH",
+        "&kp DOT",
+        "&kp COMMA",
+        "&kp H",
+        "&kp K",
+        "&to 0",
+        "&to 0",
+        "&kp V",
+        "&kp D",
+        "&kp C",
+        "&kp X",
+        "&kp Z",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&kp LSHFT",
+        "&mo 3",
+        "&kp SPACE",
+        "&kp SPACE",
+        "&mo 2",
+        "&kp RSHFT",
+        "&trans",
+        "&trans",
+        "&trans",
+        "&trans"
+      ]
     }
   ],
   "tapDances": [
@@ -1865,14 +1936,18 @@
   "customDts": "",
   "trackball": {
     "enabled": true,
-    "layer": 2,
     "invertX": false,
     "invertY": true,
     "mul": 1,
     "div": 1,
     "listener": "pointing_listener",
     "cursorMul": 1,
-    "cursorDiv": 1
+    "cursorDiv": 1,
+    "layers": [
+      2,
+      4,
+      5
+    ]
   },
   "combos": [
     {
@@ -1990,7 +2065,8 @@
       "timeout": 50,
       "priorIdle": 0,
       "layers": [
-        0
+        0,
+        5
       ],
       "slowRelease": false
     },
@@ -2005,7 +2081,8 @@
       "timeout": 50,
       "priorIdle": 0,
       "layers": [
-        0
+        0,
+        5
       ],
       "slowRelease": false
     },
@@ -2020,7 +2097,8 @@
       "timeout": 50,
       "priorIdle": 0,
       "layers": [
-        0
+        0,
+        5
       ],
       "slowRelease": false
     },
@@ -2035,7 +2113,8 @@
       "timeout": 50,
       "priorIdle": 0,
       "layers": [
-        0
+        0,
+        5
       ],
       "slowRelease": false
     },
@@ -2050,7 +2129,8 @@
       "timeout": 50,
       "priorIdle": 0,
       "layers": [
-        0
+        0,
+        5
       ],
       "slowRelease": false
     }

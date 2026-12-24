@@ -353,11 +353,27 @@
     /** @typedef {{ b: string, l: string }} Item */
 
     /**
-     * Trackball → scroll while a layer is active (ZMK input-listener layer override).
-     * @typedef {{ enabled: boolean, layer: number, invertX: boolean, invertY: boolean, mul: number, div: number, listener: string, cursorMul: number, cursorDiv: number }} TrackballScroll
+     * Trackball → scroll while any of `layers` is active (ZMK input-listener layer override).
+     * @typedef {{ enabled: boolean, layers: number[], invertX: boolean, invertY: boolean, mul: number, div: number, listener: string, cursorMul: number, cursorDiv: number }} TrackballScroll
      */
     /** @type {TrackballScroll} */
-    const DEFAULT_TRACKBALL = { enabled: false, layer: 1, invertX: false, invertY: true, mul: 1, div: 2, listener: "pointing_listener", cursorMul: 1, cursorDiv: 1 };
+    const DEFAULT_TRACKBALL = { enabled: false, layers: [1], invertX: false, invertY: true, mul: 1, div: 2, listener: "pointing_listener", cursorMul: 1, cursorDiv: 1 };
+
+    /**
+     * Merge a saved trackball over the defaults. Projects saved before multi-layer scroll
+     * stored a single `layer: number`; it becomes `layers: [layer]`.
+     * @param {Partial<TrackballScroll> & { layer?: unknown } | undefined} saved @returns {TrackballScroll}
+     */
+    function trackballFromSaved(saved) {
+      const { layer, ...rest } = saved ?? {};
+      const layers = Array.isArray(rest.layers) ? rest.layers
+        : typeof layer === "number" ? [layer]
+        : DEFAULT_TRACKBALL.layers;
+      return { ...DEFAULT_TRACKBALL, ...rest, layers: [...new Set(layers)].sort((a, b) => a - b) };
+    }
+
+    /** Scroll layers that still exist in the project. @param {Project} p @returns {number[]} */
+    const liveScrollLayers = (p) => p.trackball.layers.filter((l) => l >= 0 && l < p.layers.length);
     /** Scroll speed presets → zip_scroll_scaler <mul div>. */
     const SCROLL_SPEEDS = /** @type {const} */ ([[1, 4], [1, 2], [1, 1], [2, 1], [3, 1]]);
     /** Cursor speed presets → zip_xy_scaler <mul div> on the listener's base processors. */
@@ -564,7 +580,7 @@
       const d = /** @type {Record<string, unknown>} */ (data);
       if (d.format === FORMAT) {
         const proj = /** @type {Project} */ (data);
-        return { ...proj, rootDts: proj.rootDts ?? "", combos: proj.combos ?? [], trackball: { ...DEFAULT_TRACKBALL, ...proj.trackball } };
+        return { ...proj, rootDts: proj.rootDts ?? "", combos: proj.combos ?? [], trackball: trackballFromSaved(proj.trackball) };
       }
       const dump = /** @type {{ device?: string, behaviors: DumpBehavior[], keymap: { layers: { id: number, name: string, bindings: DumpBinding[] }[] }, physicalLayouts: { activeLayoutIndex: number, layouts: PhysLayout[] } }} */ (data);
       if (!dump.keymap?.layers || !dump.behaviors || !dump.physicalLayouts) throw new Error("Not a Studio dump or editor project.");
@@ -674,9 +690,10 @@
       const tb = p.trackball;
       if (!tb) return "";
       const cursorScaled = !(tb.cursorMul === 1 && tb.cursorDiv === 1);
-      const scrollOk = tb.enabled && Boolean(p.layers[tb.layer]);
+      const layers = liveScrollLayers(p);
+      const scrollOk = tb.enabled && layers.length > 0;
       if (!cursorScaled && !scrollOk) {
-        return tb.enabled ? `\n// trackball scroll skipped: layer ${tb.layer} does not exist\n` : "";
+        return tb.enabled ? "\n// trackball scroll skipped: none of its layers exist\n" : "";
       }
       const lines = [];
       if (cursorScaled) {
@@ -691,9 +708,10 @@
           ...(tb.mul === 1 && tb.div === 1 ? [] : [`&zip_scroll_scaler ${tb.mul} ${tb.div}`]),
         ];
         if (lines.length) lines.push("");
-        lines.push(`    /* Trackball scrolls while layer ${tb.layer} ("${p.layers[tb.layer].name.replaceAll('"', "'")}") is active. */`,
-          `    scroll_layer_${tb.layer} {`,
-          `        layers = <${tb.layer}>;`,
+        const names = layers.map((l) => `${l} ("${p.layers[l].name.replaceAll('"', "'").replaceAll("*/", "* /")}")`).join(", ");
+        lines.push(`    /* Trackball scrolls while any of these layers is active: ${names}. */`,
+          "    scroll_layers {",
+          `        layers = <${layers.join(" ")}>;`,
           `        input-processors = <${processors.join(" ")}>;`,
           "    };");
       }
@@ -894,9 +912,9 @@ ${trackballDts(p)}`;
         modeEdit: "EDIT", modeBuilder: "BUILD", modeTd: "TAP-DANCE", modeSearch: "SEARCH", layerWord: "layer", keyWord: "key",
         needFlashN: "{count} build-only", allPushable: "all pushable", stripTap: "tap {key}", stripHold: "hold {key}", editRaw: "Edit binding",
         tbIntro: "Roll the trackball to scroll while a layer is active. Firmware setting: export + build + flash the trackball (left) half — Push can't change it.",
-        tbEnable: "Scroll with the trackball", tbLayer: "Scroll while this layer is active",
+        tbEnable: "Scroll with the trackball", tbLayer: "Scroll while any of these layers is active",
         tbCreateLayer: "+ Create a dedicated \"scroll\" layer",
-        tbKeyTitle: "Activation key — click a key on the board first, then:",
+        tbKeyTitle: "Activation key for the lowest scroll layer — click a key on the board first, then:",
         tbAssignHold: "Hold to scroll (&mo {layer})", tbAssignToggle: "Toggle scroll (&tog {layer})",
         tbAssignOneShot: "Next roll scrolls (&sl {layer})",
         tbInvertX: "Invert horizontal", tbInvertY: "Invert vertical (natural scrolling)",
@@ -1015,9 +1033,9 @@ ${trackballDts(p)}`;
         modeEdit: "編集", modeBuilder: "作成", modeTd: "タップダンス", modeSearch: "検索", layerWord: "レイヤー", keyWord: "キー",
         needFlashN: "{count} 件 ビルド専用", allPushable: "すべて送信可能", stripTap: "タップ {key}", stripHold: "長押し {key}", editRaw: "バインディングを編集",
         tbIntro: "指定したレイヤーが有効な間、トラックボールを転がすとスクロールします。ファームウェア設定のため、書き出し → ビルド → トラックボール側（左）を書き込みが必要です（送信では変更できません）。",
-        tbEnable: "トラックボールでスクロール", tbLayer: "このレイヤーが有効な間スクロール",
+        tbEnable: "トラックボールでスクロール", tbLayer: "いずれかのレイヤーが有効な間スクロール",
         tbCreateLayer: "+ 専用の「scroll」レイヤーを作成",
-        tbKeyTitle: "有効化キー — 先にボード上のキーをクリックしてから:",
+        tbKeyTitle: "最初のスクロールレイヤーの有効化キー — 先にボード上のキーをクリックしてから:",
         tbAssignHold: "押している間スクロール (&mo {layer})", tbAssignToggle: "スクロール切り替え (&tog {layer})",
         tbAssignOneShot: "次の操作だけスクロール (&sl {layer})",
         tbInvertX: "横方向を反転", tbInvertY: "縦方向を反転（ナチュラルスクロール）",
@@ -1900,8 +1918,15 @@ ${trackballDts(p)}`;
     /** @param {Project} p */
     function renderTrackball(p) {
       const tb = p.trackball;
-      const layerOk = Boolean(p.layers[tb.layer]);
-      const assign = (/** @type {string} */ binding) => {
+      // Activation-key buttons target the lowest scroll layer; other layers keep their own keys.
+      const keyLayer = liveScrollLayers(p)[0];
+      const layerOk = keyLayer !== undefined;
+      /** @param {number} i */
+      const toggleLayer = (i) => {
+        tb.layers = tb.layers.includes(i) ? tb.layers.filter((x) => x !== i) : [...tb.layers, i].sort((a, b) => a - b);
+        commit();
+      };
+      const assign =(/** @type {string} */ binding) => {
         const pos = ui.target.kind === "key" ? ui.target.pos : ui.lastKeyPos;
         if (pos === null) { flash(t("selectKeyFirst")); return; }
         p.layers[ui.layer].bindings[pos] = binding;
@@ -1935,17 +1960,19 @@ ${trackballDts(p)}`;
         ),
         h("div", { class: "section-title" }, t("tbScrollTitle")),
         check("enabled", "tbEnable"),
-        h("div", { class: "section-title" }, t("tbLayer")),
+        h("div", { class: "section-title", id: "tb-layers-label" }, t("tbLayer")),
+        h("div", { class: "grid", role: "group", "aria-labelledby": "tb-layers-label" },
+          ...p.layers.map((l, i) => {
+            const pressed = tb.layers.includes(i);
+            return h("button", { type: "button", disabled: off, "data-fk": `tb:layer:${i}`, "aria-pressed": String(pressed),
+              class: pressed ? "active primary" : "", onclick: () => toggleLayer(i) }, `${i}: ${l.name}`);
+          })),
         h("div", { class: "row" },
-          h("select", {
-            "aria-label": t("tbLayer"), disabled: off, "data-fk": "tb:layer",
-            onchange: (/** @type {Event} */ e) => { tb.layer = Number(/** @type {HTMLSelectElement} */ (e.target).value); commit(); },
-          }, ...p.layers.map((l, i) => h("option", { value: String(i), selected: i === tb.layer }, `${i}: ${l.name}`))),
           h("button", {
             type: "button", disabled: off, "data-fk": "tb:create",
             onclick: () => {
               p.layers.push({ name: "scroll", bindings: p.layers[0].bindings.map(() => "&trans") });
-              tb.layer = p.layers.length - 1;
+              tb.layers = [...tb.layers, p.layers.length - 1];
               commit();
             },
           }, t("tbCreateLayer")),
@@ -1954,11 +1981,11 @@ ${trackballDts(p)}`;
         h("div", { class: "section-title" }, t("tbKeyTitle")),
         h("div", { class: "grid" },
           h("button", { type: "button", disabled: off || !layerOk || ui.lastKeyPos === null, "data-fk": "tb:mo",
-            onclick: () => assign(`&mo ${tb.layer}`) }, t("tbAssignHold", { layer: tb.layer })),
+            onclick: () => assign(`&mo ${keyLayer}`) }, t("tbAssignHold", { layer: keyLayer ?? "–" })),
           h("button", { type: "button", disabled: off || !layerOk || ui.lastKeyPos === null, "data-fk": "tb:tog",
-            onclick: () => assign(`&tog ${tb.layer}`) }, t("tbAssignToggle", { layer: tb.layer })),
+            onclick: () => assign(`&tog ${keyLayer}`) }, t("tbAssignToggle", { layer: keyLayer ?? "–" })),
           h("button", { type: "button", disabled: off || !layerOk || ui.lastKeyPos === null, "data-fk": "tb:sl",
-            onclick: () => assign(`&sl ${tb.layer}`) }, t("tbAssignOneShot", { layer: tb.layer })),
+            onclick: () => assign(`&sl ${keyLayer}`) }, t("tbAssignOneShot", { layer: keyLayer ?? "–" })),
         ),
         h("div", { class: "section-title" }, t("tbSpeed")),
         h("div", { class: "row" },
